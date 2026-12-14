@@ -1,0 +1,294 @@
+// Chat con el asistente. La respuesta no llega en la respuesta HTTP: llega
+// como evento `chat.message` y se recarga el historial.
+import { router } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { api } from "../../api/client";
+import { call, errorMessage } from "../../api/errors";
+import type { ChatMessage } from "../../api/types";
+import { formatDateTime } from "../../lib/format";
+import { useAppEvents } from "../../state/events";
+import { colors, radius } from "../../theme/tokens";
+import { Empty, ErrorBox, Loading, ui } from "../../ui/kit";
+
+/** Junta páginas sin repetir, más reciente primero. */
+function merge(a: ChatMessage[], b: ChatMessage[]): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>();
+  for (const m of [...a, ...b]) byId.set(m.id, { ...byId.get(m.id), ...m });
+  return [...byId.values()].sort((x, y) => y.at.localeCompare(x.at));
+}
+
+const clientId = () =>
+  `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+function Bubble({ m }: { m: ChatMessage }) {
+  const mine = m.role === "operadora";
+  const meta = [
+    formatDateTime(m.at),
+    m.channel === "whatsapp" ? "WhatsApp" : null,
+    m.status === "queued"
+      ? "Enviando…"
+      : m.status === "failed"
+        ? "No se pudo procesar"
+        : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <View
+      style={[s.bubble, mine ? s.out : s.in]}
+      accessible
+      accessibilityLabel={`${mine ? "Tú" : "Asistente"}: ${m.text}. ${meta}`}
+    >
+      <Text style={s.text}>{m.text}</Text>
+      {m.planId ? (
+        <Pressable
+          onPress={() => router.push("/planes")}
+          accessibilityRole="link"
+          accessibilityLabel="Ver el plan propuesto"
+          style={s.planLink}
+        >
+          <Text style={s.planLinkText}>Ver plan →</Text>
+        </Pressable>
+      ) : null}
+      <Text style={[s.meta, m.status === "failed" && s.metaBad]}>{meta}</Text>
+    </View>
+  );
+}
+
+export default function Chat() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const pending = useRef<string | null>(null);
+
+  const loadLatest = useCallback(async () => {
+    try {
+      const page = await call(
+        api.GET("/chat/messages", { params: { query: { limit: 30 } } }),
+      );
+      setMessages((prev) => merge(prev, page.items));
+      setCursor((c) => c ?? page.nextCursor);
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLatest();
+  }, [loadLatest]);
+
+  useAppEvents(["chat.message"], (e) => {
+    if (
+      e.type === "chat.message" &&
+      "role" in e.data &&
+      e.data.role === "asistente"
+    )
+      setWaiting(false);
+    void loadLatest();
+  });
+
+  async function loadOlder() {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await call(
+        api.GET("/chat/messages", { params: { query: { cursor, limit: 30 } } }),
+      );
+      setMessages((prev) => merge(prev, page.items));
+      setCursor(page.nextCursor);
+    } catch {
+      // Se reintenta al volver a llegar arriba.
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function send() {
+    const body = text.trim();
+    if (!body || sending) return;
+    pending.current ??= clientId();
+    setSending(true);
+    setError(null);
+    try {
+      const msg = await call(
+        api.POST("/chat/messages", {
+          body: { text: body, clientId: pending.current },
+        }),
+      );
+      pending.current = null;
+      setText("");
+      setWaiting(true);
+      setMessages((prev) => merge(prev, [msg]));
+    } catch (e) {
+      // El mismo clientId se reusa al reintentar: no se encola dos veces.
+      setError(errorMessage(e));
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView
+      style={ui.page}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={90}
+    >
+      <View style={s.head}>
+        <Text style={s.title} accessibilityRole="header">
+          Asistente
+        </Text>
+        <Text style={ui.ink3}>
+          Lo mismo que por WhatsApp. Lo que proponga queda en Planes.
+        </Text>
+      </View>
+      {loading ? (
+        <Loading />
+      ) : messages.length === 0 && error ? (
+        <View style={ui.pad}>
+          <ErrorBox message={error} onRetry={loadLatest} />
+        </View>
+      ) : (
+        <FlatList
+          inverted
+          data={messages}
+          keyExtractor={(m) => m.id}
+          renderItem={({ item }) => <Bubble m={item} />}
+          contentContainerStyle={s.list}
+          onEndReached={loadOlder}
+          onEndReachedThreshold={0.3}
+          ListHeaderComponent={
+            waiting ? (
+              <Text style={s.typing} accessibilityLiveRegion="polite">
+                El asistente está escribiendo…
+              </Text>
+            ) : undefined
+          }
+          ListFooterComponent={
+            loadingMore ? <Loading label="Cargando anteriores…" /> : undefined
+          }
+          ListEmptyComponent={
+            <View style={s.emptyWrap}>
+              <Empty
+                title="Escríbele al asistente."
+                text="Prueba «¿Cómo vamos hoy?» o «Recuérdale a Luis»."
+              />
+            </View>
+          }
+        />
+      )}
+      {error && messages.length > 0 ? (
+        <Text style={s.error}>{error}</Text>
+      ) : null}
+      <View style={s.composer}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          placeholder="Escribe un mensaje"
+          placeholderTextColor={colors.ink3}
+          style={s.input}
+          multiline
+          maxLength={2000}
+          accessibilityLabel="Mensaje para el asistente"
+        />
+        <Pressable
+          onPress={send}
+          disabled={!text.trim() || sending}
+          accessibilityRole="button"
+          accessibilityLabel="Enviar"
+          accessibilityState={{
+            disabled: !text.trim() || sending,
+            busy: sending,
+          }}
+          style={[s.send, (!text.trim() || sending) && s.sendOff]}
+        >
+          <Text style={s.sendText}>{sending ? "…" : "Enviar"}</Text>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const s = StyleSheet.create({
+  head: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: 10,
+    gap: 2,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  title: { color: colors.ink, fontSize: 28, fontWeight: "700" },
+  list: { padding: 16, gap: 8, flexGrow: 1 },
+  bubble: {
+    maxWidth: "85%",
+    borderRadius: radius.bubble,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  out: { alignSelf: "flex-end", backgroundColor: colors.waOut },
+  in: { alignSelf: "flex-start", backgroundColor: colors.waIn },
+  text: { color: colors.waInk, fontSize: 16, lineHeight: 22 },
+  meta: { color: colors.ink2, fontSize: 11, alignSelf: "flex-end" },
+  metaBad: { color: colors.danger },
+  planLink: { paddingVertical: 4 },
+  planLinkText: { color: colors.accent, fontWeight: "700", fontSize: 15 },
+  typing: { color: colors.ink3, fontSize: 13, paddingVertical: 6 },
+  emptyWrap: { transform: [{ scaleY: -1 }] },
+  error: {
+    color: colors.danger,
+    fontSize: 13,
+    paddingHorizontal: 20,
+    paddingBottom: 6,
+  },
+  composer: {
+    flexDirection: "row",
+    gap: 8,
+    padding: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    alignItems: "flex-end",
+  },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 120,
+    borderRadius: 22,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    color: colors.ink,
+    fontSize: 16,
+    paddingHorizontal: 16,
+    paddingTop: 11,
+    paddingBottom: 11,
+  },
+  send: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    backgroundColor: colors.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sendOff: { opacity: 0.45 },
+  sendText: { color: colors.accentInk, fontWeight: "700", fontSize: 15 },
+});

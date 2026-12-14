@@ -1,0 +1,70 @@
+import { Tabs } from "expo-router/js-tabs";
+import { StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { colors } from "../../theme/tokens";
+import { DemoBanner } from "../../ui/rows";
+
+// Pestañas solo con texto: cortas y legibles, sin íconos que adivinar.
+function TabLabel({ label, focused }: { label: string; focused: boolean }) {
+  return (
+    <View style={[s.tab, focused && s.tabOn]}>
+      <Text style={[s.tabText, focused && s.tabTextOn]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+const TABS: { name: string; title: string }[] = [
+  { name: "index", title: "Hoy" },
+  { name: "planes", title: "Planes" },
+  { name: "chat", title: "Chat" },
+  { name: "cobros", title: "Cobros" },
+  { name: "pacientes", title: "Pacientes" },
+  { name: "ajustes", title: "Ajustes" },
+];
+
+export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}
+    >
+      <DemoBanner />
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          sceneStyle: { backgroundColor: colors.bg },
+          tabBarStyle: {
+            backgroundColor: colors.bg,
+            borderTopColor: colors.line,
+            height: 58 + insets.bottom,
+            paddingBottom: insets.bottom,
+          },
+          tabBarIconStyle: { display: "none" },
+        }}
+      >
+        {TABS.map((t) => (
+          <Tabs.Screen
+            key={t.name}
+            name={t.name}
+            options={{
+              title: t.title,
+              tabBarAccessibilityLabel: t.title,
+              tabBarLabel: ({ focused }) => (
+                <TabLabel label={t.title} focused={focused} />
+              ),
+            }}
+          />
+        ))}
+      </Tabs>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  tab: { paddingHorizontal: 6, paddingVertical: 6, borderRadius: 999 },
+  tabOn: { backgroundColor: colors.surface },
+  tabText: { color: colors.ink3, fontSize: 12, fontWeight: "600" },
+  tabTextOn: { color: colors.accent },
+});

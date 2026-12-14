@@ -1,0 +1,89 @@
+import { useLocalSearchParams } from "expo-router";
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { api } from "../../api/client";
+import { call } from "../../api/errors";
+import { useApi } from "../../hooks/useApi";
+import { formatPhone } from "../../lib/format";
+import { colors } from "../../theme/tokens";
+import { Card, Empty, ErrorBox, KV, Loading, Section, ui } from "../../ui/kit";
+import { ChargeRow } from "../../ui/rows";
+
+export default function PacienteDetalle() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const patient = useApi(
+    () => call(api.GET("/patients/{id}", { params: { path: { id } } })),
+    [id],
+  );
+
+  if (patient.loading)
+    return (
+      <View style={ui.page}>
+        <Loading />
+      </View>
+    );
+  if (!patient.data) {
+    return (
+      <View style={[ui.page, ui.pad, { paddingTop: 20 }]}>
+        <ErrorBox
+          message={patient.error ?? "No encontramos a este paciente."}
+          onRetry={() => patient.reload()}
+        />
+      </View>
+    );
+  }
+  const p = patient.data;
+
+  return (
+    <ScrollView
+      style={ui.page}
+      contentContainerStyle={[ui.pad, { paddingTop: 16 }]}
+      refreshControl={
+        <RefreshControl
+          refreshing={patient.refreshing}
+          onRefresh={() => patient.reload()}
+          tintColor={colors.accent}
+        />
+      }
+    >
+      <Text style={s.name} accessibilityRole="header">
+        {p.alias}
+      </Text>
+      <Card>
+        <KV k="Teléfono" v={formatPhone(p.phone)} />
+        <KV
+          k="Consentimiento"
+          v={p.consent ? "Sí, para mensajes y cobros" : "No"}
+        />
+        <KV k="Recordatorios" v={p.reminders ? "Activos" : "Apagados"} />
+        <KV k="Pagos confirmados" v={String(p.stats.verifiedPayments ?? 0)} />
+        <KV k="Faltas" v={String(p.stats.missed ?? 0)} />
+      </Card>
+      <Section title="Historial de cobros">
+        {p.charges.length ? (
+          p.charges.map((c) => (
+            <View key={c.id} style={{ marginBottom: 8 }}>
+              <ChargeRow charge={c} showDay />
+            </View>
+          ))
+        ) : (
+          <Empty title="Sin cobros todavía." />
+        )}
+      </Section>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  name: {
+    color: colors.ink,
+    fontSize: 28,
+    fontWeight: "700",
+    marginBottom: 14,
+  },
+});
