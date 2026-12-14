@@ -1,7 +1,7 @@
 import * as Device from "expo-device";
 import {
-  type ReactNode,
   createContext,
+  type ReactNode,
   useContext,
   useEffect,
   useMemo,

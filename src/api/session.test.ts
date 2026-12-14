@@ -2,8 +2,8 @@ import createClient from "openapi-fetch";
 import { describe, expect, it, vi } from "vitest";
 import { call } from "./errors";
 import { createMockServer } from "./mock/server";
-import { type RefreshStorage, type Transport, createSession } from "./session";
-import type { TokenPair, paths } from "./types";
+import { createSession, type RefreshStorage, type Transport } from "./session";
+import type { paths, TokenPair } from "./types";
 
 const BASE = "https://api.test/v1";
 

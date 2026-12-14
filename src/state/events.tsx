@@ -2,8 +2,8 @@
 // operadora. Las pantallas se suscriben por tipo y recargan por REST: el
 // evento solo trae IDs y estados.
 import {
-  type ReactNode,
   createContext,
+  type ReactNode,
   useContext,
   useEffect,
   useMemo,
@@ -27,7 +27,10 @@ const EventsContext = createContext<EventsValue | null>(null);
 export function EventsProvider({
   children,
   enabled,
-}: { children: ReactNode; enabled: boolean }) {
+}: {
+  children: ReactNode;
+  enabled: boolean;
+}) {
   const [status, setStatus] = useState<SseStatus>("stopped");
   const listeners = useRef(new Set<Listener>());
   const lastId = useRef<string | undefined>(undefined);

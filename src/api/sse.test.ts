@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createMockServer } from "./mock/server";
 import {
+  createSseParser,
   type RawSseEvent,
   type SseFetch,
   type SseResponse,
-  createSseParser,
   startEventStream,
 } from "./sse";
 import type { AppEvent } from "./types";
