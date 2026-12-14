@@ -1,0 +1,35 @@
+# dependencias
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# nativo (se genera con expo prebuild)
+/ios
+/android
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# entorno
+.env
+.env.*
+!.env.example
+
+# varios
+*.log
+*.tsbuildinfo
+.DS_Store
+.tools/
+.impeccable/
