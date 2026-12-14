@@ -31,4 +31,7 @@ export const sseFetch: SseFetch = mock
   : (url, init) =>
       expoFetch(url, { headers: init.headers, signal: init.signal });
 
+/** Modo demo: pushes que «manda el worker» simulado; null fuera de la demo. */
+export const mockPushes = mock ? mock.onPush : null;
+
 export { API_MOCK };

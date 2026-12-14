@@ -25,8 +25,9 @@ import { colors } from "../theme/tokens";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
 import { ProfileFields } from "../ui/ProfileFields";
 
-function toForm(me: Me): ProfileForm {
-  const p = me.profile;
+type Profile = NonNullable<Me["profile"]>;
+
+function toForm(p: Profile): ProfileForm {
   return {
     name: p.name,
     clinic: p.clinic,
@@ -46,18 +47,18 @@ export default function Perfil() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (me.data) setForm(toForm(me.data));
+    if (me.data?.profile) setForm(toForm(me.data.profile));
   }, [me.data]);
 
   async function save() {
-    if (!me.data) return;
+    const p = me.data?.profile;
+    if (!p) return;
     const v = validateProfileForm(form, { clabeRequired: false });
     if (!v.ok) {
       setErrors(v.errors);
       return;
     }
     setErrors({});
-    const p = me.data.profile;
     const n = v.values;
     const body: Record<string, unknown> = {};
     if (n.name !== p.name) body.name = n.name;
@@ -99,8 +100,20 @@ export default function Perfil() {
       </View>
     );
   }
+  const profile = me.data.profile;
+  if (!profile) {
+    // Operadora fija de la plataforma (ADR 0017): sin perfil editable.
+    return (
+      <View style={[ui.page, ui.pad, { paddingTop: 20 }]}>
+        <Text style={ui.ink2}>
+          Esta cuenta es de la plataforma: no tiene perfil ni cuenta bancaria
+          que editar.
+        </Text>
+      </View>
+    );
+  }
   const bankChange =
-    form.clabe.trim() !== "" || form.holder.trim() !== me.data.profile.holder;
+    form.clabe.trim() !== "" || form.holder.trim() !== profile.holder;
 
   return (
     <KeyboardAvoidingView
@@ -115,7 +128,7 @@ export default function Perfil() {
           form={form}
           errors={errors}
           onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
-          clabeHelp={`Actual: ${me.data.profile.clabeMasked}. Déjala vacía para no cambiarla.`}
+          clabeHelp={`Actual: ${profile.clabeMasked}. Déjala vacía para no cambiarla.`}
         />
         {bankChange ? (
           <Text style={s.warn}>

@@ -24,6 +24,8 @@ Sin `EXPO_PUBLIC_API_URL` (o con `EXPO_PUBLIC_API_MOCK=1`) el transporte es `moc
 
 - Cualquier teléfono entra con el código `123456`; si termina en `0000` no tiene cuenta y abre el alta.
 - Aprobar el recordatorio a Luis hace que, unos segundos después, el «banco» confirme su pago (`payment.verified`). Fuera de la demo solo el webhook de pey puede hacerlo.
+- El «worker» simulado manda los tres push del contrato (`payment.verified`, `plan.created`, `chat.message`) con su `PushData`, respetando las preferencias; la app los muestra como notificación local. Aprobar, rechazar o vencer un plan publica `plan.updated`.
+- `workerMs` (opción de `createMockServer`) simula un worker lento: cancelar responde 202 y aprobar deja el plan `pending` hasta el evento. Los pacientes usan ids opacos de 24 hex, como el `publicId` del backend.
 - Los datos se reinician al cerrar la app.
 
 ## Reglas

@@ -11,6 +11,13 @@ import { colors, radius } from "../../theme/tokens";
 import { Card, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
 import { ChargeRow } from "../../ui/rows";
 
+const PLAN_AND_CHARGE_EVENTS = [
+  "charge.updated",
+  "payment.verified",
+  "plan.created",
+  "plan.updated",
+] as const;
+
 const LONG_DAYS = [
   "domingo",
   "lunes",
@@ -58,15 +65,15 @@ export default function Hoy() {
   );
   const [toast, setToast] = useState<string | null>(null);
 
-  useAppEvents(["charge.updated", "payment.verified", "plan.created"], (e) => {
+  useAppEvents(PLAN_AND_CHARGE_EVENTS, (e) => {
     if (e.type === "payment.verified" && "alias" in e.data) {
       setToast(
         `¡Ya cayó! ${e.data.alias} pagó ${formatMoney(e.data.amountMinor)}.`,
       );
     }
-    if (e.type !== "plan.created") void agenda.reload({ silent: true });
-    if (e.type === "plan.created" || e.type === "reset")
-      void plans.reload({ silent: true });
+    const plan = e.type === "plan.created" || e.type === "plan.updated";
+    if (!plan) void agenda.reload({ silent: true });
+    if (plan || e.type === "reset") void plans.reload({ silent: true });
   });
 
   const items = agenda.data?.items ?? [];

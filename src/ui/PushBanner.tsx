@@ -1,0 +1,70 @@
+// Banner dentro de la app para un aviso que llega con la app abierta. Tocarlo
+// abre lo mismo que el aviso del sistema; se va solo a los pocos segundos.
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { push, usePushBanner } from "../push";
+import { colors, radius } from "../theme/tokens";
+
+export function PushBanner() {
+  const banner = usePushBanner();
+  const insets = useSafeAreaInsets();
+  if (!banner) return null;
+  const paid = banner.data.type === "payment.verified";
+  return (
+    <View
+      pointerEvents="box-none"
+      style={[s.wrap, { top: insets.top + 8 }]}
+      accessibilityLiveRegion="polite"
+    >
+      <Pressable
+        onPress={() => push.openBanner()}
+        accessibilityRole="button"
+        accessibilityLabel={`${banner.title}. ${banner.body}`}
+        accessibilityHint={banner.action}
+        style={[s.card, paid && s.paid]}
+      >
+        <View style={s.text}>
+          <Text style={[s.title, paid && s.titlePaid]} numberOfLines={1}>
+            {banner.title}
+          </Text>
+          {banner.body ? (
+            <Text style={s.body} numberOfLines={2}>
+              {banner.body}
+            </Text>
+          ) : null}
+        </View>
+        <Text style={s.action}>{banner.action}</Text>
+        <Pressable
+          onPress={() => push.dismiss()}
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar aviso"
+          hitSlop={12}
+        >
+          <Text style={s.close}>×</Text>
+        </Pressable>
+      </Pressable>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { position: "absolute", left: 12, right: 12, zIndex: 100 },
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: radius.surface,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  paid: { borderColor: colors.accent },
+  text: { flex: 1, gap: 2 },
+  title: { color: colors.ink, fontSize: 15, fontWeight: "700" },
+  titlePaid: { color: colors.accent },
+  body: { color: colors.ink2, fontSize: 14 },
+  action: { color: colors.accent, fontSize: 14, fontWeight: "600" },
+  close: { color: colors.ink3, fontSize: 20, lineHeight: 20 },
+});

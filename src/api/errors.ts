@@ -24,6 +24,13 @@ type Result<T> = { data?: T; error?: unknown; response: Response };
 
 /** Convierte el resultado de openapi-fetch en el dato o un ApiError. */
 export async function call<T>(promise: Promise<Result<T>>): Promise<T> {
+  return (await callWithStatus(promise)).data;
+}
+
+/** Como `call`, pero conserva el código (p. ej. 202 = en cola en el worker). */
+export async function callWithStatus<T>(
+  promise: Promise<Result<T>>,
+): Promise<{ data: T; status: number }> {
   let result: Result<T>;
   try {
     result = await promise;
@@ -35,7 +42,7 @@ export async function call<T>(promise: Promise<Result<T>>): Promise<T> {
     );
   }
   const { data, error, response } = result;
-  if (response.ok) return data as T;
+  if (response.ok) return { data: data as T, status: response.status };
   const body = (error ?? {}) as {
     error?: { code?: ErrorCode; message?: string };
   };
