@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "../state/auth";
 import { EventsProvider } from "../state/events";
 import { colors } from "../theme/tokens";
 import { Loading } from "../ui/kit";
+import { PushBanner } from "../ui/PushBanner";
 
 const header = {
   headerStyle: { backgroundColor: colors.bg },
@@ -64,6 +65,7 @@ function Routes() {
           />
         </Stack.Protected>
       </Stack>
+      {operator ? <PushBanner /> : null}
     </EventsProvider>
   );
 }

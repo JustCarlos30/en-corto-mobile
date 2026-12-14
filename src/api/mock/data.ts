@@ -52,7 +52,11 @@ const NAMES = [
   "Elena Torres",
 ];
 
-export const LUIS_PENDIENTE = "p6";
+/** Id opaco de paciente como el `publicId` del backend (24 hex, D9). */
+export const patientId = (n: number): string =>
+  `665f1c2a9b3e4d0000${n.toString(16).padStart(6, "0")}`;
+
+export const LUIS_PENDIENTE = patientId(6);
 
 export interface Seed {
   patients: Patient[];
@@ -73,21 +77,21 @@ export function seed(now: number): Seed {
 
   const patients: Patient[] = [
     ...NAMES.map((alias, i) => ({
-      id: `p${i + 1}`,
+      id: patientId(i + 1),
       alias,
       phone: `55500001${String(i + 1).padStart(2, "0")}`,
       consent: true,
       reminders: true,
     })),
     {
-      id: "p13",
+      id: patientId(13),
       alias: "Rosa Jiménez",
       phone: "5550000113",
       consent: true,
       reminders: false,
     },
     {
-      id: "p14",
+      id: patientId(14),
       alias: "Tomás Aguilar",
       phone: "5550000114",
       consent: false,

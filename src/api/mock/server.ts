@@ -10,9 +10,11 @@
 // No depende de React Native para poder probarse en Node.
 import { checkClabe } from "../../lib/clabe";
 import { formatMoney, mxDay } from "../../lib/format";
+import { pushEnabled } from "../../lib/notifications";
 import type { SseFetch, SseResponse, StreamReader } from "../sse";
 import type {
   AppEvent,
+  BankStatus,
   Charge,
   ChatMessage,
   Device,
@@ -21,6 +23,7 @@ import type {
   Patient,
   Plan,
   PlanStep,
+  PushData,
   Scope,
   SignupDraft,
   TokenPair,
@@ -31,6 +34,7 @@ import {
   demoProfile,
   LUIS_PENDIENTE,
   PRICE,
+  patientId,
   seed,
 } from "./data";
 
@@ -41,6 +45,20 @@ export interface MockOptions {
   latency?: number;
   /** Multiplica los tiempos de las simulaciones (0 = inmediato). */
   timeScale?: number;
+  /**
+   * Cuánto tarda el «worker» en cancelar un cobro o ejecutar un plan aprobado.
+   * 0 (omisión): termina dentro de la espera del api y responde 200. Más que
+   * eso: responde 202 al cancelar (o el plan sigue `pending` al aprobar) y el
+   * cambio llega después por /events, como cuando el worker no alcanza los 4 s.
+   */
+  workerMs?: number;
+}
+
+/** Un push como lo mandaría el worker por Expo (DECISIONS D5). */
+export interface MockPush {
+  title: string;
+  body: string;
+  data: PushData;
 }
 
 type Json = Record<string, unknown> | unknown[] | null;
@@ -67,7 +85,7 @@ interface Account {
   active: boolean;
   profile: DemoProfile | null;
   draft: (Omit<SignupDraft, "clabeMasked"> & { clabe: string }) | null;
-  bank: Me["bank"]["status"];
+  bank: BankStatus;
 }
 
 const ACCESS_MS = 15 * 60_000;
@@ -136,6 +154,9 @@ export function createMockServer(opts: MockOptions) {
   let ids = 100;
   const events: AppEvent[] = [];
   const subscribers = new Set<(e: AppEvent) => void>();
+  const pushListeners = new Set<(p: MockPush) => void>();
+  const workerMs = opts.workerMs ?? 0;
+  const approving = new Set<string>();
 
   // ---- cuentas y sesiones -------------------------------------------------
 
@@ -225,12 +246,28 @@ export function createMockServer(opts: MockOptions) {
     for (const s of subscribers) s(e);
   }
 
+  /**
+   * El worker manda push solo de estos tres tipos y si la preferencia lo
+   * permite (D5). En la demo el «dispositivo» es la propia app, así que no
+   * exige haber registrado un token.
+   */
+  function notify(data: PushData, title: string, body: string) {
+    if (!pushEnabled(data.type, db.prefs)) return;
+    const p: MockPush = { title, body, data };
+    for (const l of pushListeners) l(p);
+  }
+
+  function setPlanStatus(p: Plan, status: Plan["status"]) {
+    p.status = status;
+    publish("plan.updated", { planId: p.id, status });
+  }
+
   // ---- reglas simuladas ---------------------------------------------------
 
   function expirePlans() {
     for (const p of db.plans) {
       if (p.status === "pending" && new Date(p.expiresAt).getTime() <= now()) {
-        p.status = "expired";
+        setPlanStatus(p, "expired");
       }
     }
   }
@@ -252,6 +289,11 @@ export function createMockServer(opts: MockOptions) {
       alias: c.patient.alias,
       verifiedAt: c.verifiedAt,
     });
+    notify(
+      { type: "payment.verified", chargeId: c.id },
+      "¡Ya cayó!",
+      `${c.patient.alias} pagó ${formatMoney(c.amountMinor)}`,
+    );
   }
 
   function pendingLuis(): Charge | undefined {
@@ -268,7 +310,8 @@ export function createMockServer(opts: MockOptions) {
     steps: Omit<PlanStep, "state">[],
     source: Plan["source"],
   ): Plan {
-    for (const p of db.plans) if (p.status === "pending") p.status = "expired";
+    for (const p of db.plans)
+      if (p.status === "pending") setPlanStatus(p, "expired");
     const plan: Plan = {
       id: `plan-${++ids}`,
       status: "pending",
@@ -283,6 +326,11 @@ export function createMockServer(opts: MockOptions) {
       steps: plan.steps.length,
       expiresAt: plan.expiresAt,
     });
+    notify(
+      { type: "plan.created", planId: plan.id },
+      "En Corto",
+      "Tienes un plan por aprobar",
+    );
     return plan;
   }
 
@@ -673,6 +721,17 @@ export function createMockServer(opts: MockOptions) {
         "Ese cobro ya está pagado, vencido o cancelado.",
       );
     }
+    if (workerMs > 0) {
+      // El worker no alcanzó la espera del api: 202 con el cobro como está.
+      const before = { ...c };
+      later(workerMs, () => {
+        if (
+          !["verified", "expired", "cancelled", "rejected"].includes(c.status)
+        )
+          setChargeStatus(c, "cancelled");
+      });
+      return ok(before, 202);
+    }
     setChargeStatus(c, "cancelled");
     return ok(c);
   });
@@ -731,12 +790,26 @@ export function createMockServer(opts: MockOptions) {
     const chosen = new Set(
       (wanted as number[] | undefined) ?? p.steps.map((s) => s.n),
     );
-    for (const step of p.steps) {
-      if (step.state !== "pending") continue;
-      if (chosen.has(step.n)) executeStep(step);
-      else step.state = "skipped";
+    const run = () => {
+      for (const step of p.steps) {
+        if (step.state !== "pending") continue;
+        if (chosen.has(step.n)) executeStep(step);
+        else step.state = "skipped";
+      }
+      setPlanStatus(p, "done");
+    };
+    if (workerMs > 0) {
+      // Pasos en cola: el plan sigue `pending` hasta que llegue plan.updated.
+      if (approving.has(p.id))
+        return err(409, "conflict", "Ese plan ya se está ejecutando.");
+      approving.add(p.id);
+      later(workerMs, () => {
+        approving.delete(p.id);
+        run();
+      });
+      return ok({ plan: structuredClone(p) });
     }
-    p.status = "done";
+    run();
     return ok({ plan: p });
   });
 
@@ -746,8 +819,8 @@ export function createMockServer(opts: MockOptions) {
     if (!p) return err(404, "not_found", "Ese plan no existe.");
     if (p.status !== "pending")
       return err(409, "conflict", "Ese plan ya no está pendiente.");
-    p.status = "rejected";
     for (const s of p.steps) if (s.state === "pending") s.state = "skipped";
+    setPlanStatus(p, "rejected");
     return { status: 204 };
   });
 
@@ -795,6 +868,11 @@ export function createMockServer(opts: MockOptions) {
       };
       db.chat.unshift(reply);
       publish("chat.message", { messageId: reply.id, role: "asistente" });
+      notify(
+        { type: "chat.message", messageId: reply.id },
+        "En Corto",
+        reply.text.length > 120 ? `${reply.text.slice(0, 117)}…` : reply.text,
+      );
     });
     return ok({ ...msg }, 202);
   });
@@ -865,7 +943,7 @@ export function createMockServer(opts: MockOptions) {
         continue;
       }
       db.patients.push({
-        id: `p${++ids}`,
+        id: patientId(++ids),
         alias: p.alias.trim(),
         phone: p.phone,
         consent: p.consent,
@@ -1124,6 +1202,18 @@ export function createMockServer(opts: MockOptions) {
     sseFetch,
     /** Para pruebas: publica un evento como lo haría el backend. */
     publish,
+    /** Para pruebas: cada evento publicado (lo que llega por /events). */
+    onEvent(listener: (e: AppEvent) => void): () => void {
+      subscribers.add(listener);
+      return () => subscribers.delete(listener);
+    },
+    /** Pushes simulados (la app los muestra como notificación local). */
+    onPush(listener: (p: MockPush) => void): () => void {
+      pushListeners.add(listener);
+      return () => pushListeners.delete(listener);
+    },
+    /** Para pruebas y la demo: manda un push como el worker. */
+    notify,
     /** Para pruebas: invalida todos los access tokens (como si vencieran). */
     expireAccessTokens() {
       access.clear();

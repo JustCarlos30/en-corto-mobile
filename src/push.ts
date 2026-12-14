@@ -1,35 +1,67 @@
-// Push con Expo (DECISIONS D5): registra el token con POST /v1/devices y abre
-// el cobro al tocar un «¡Ya cayó!». El worker manda el push; aquí solo se
-// registra y se navega.
+// Push con Expo (DECISIONS D5): registra el token con POST /v1/devices y
+// atiende los tres tipos de `PushData` (payment.verified, plan.created,
+// chat.message). El worker manda el push; aquí solo se registra, se muestra y
+// se navega. La lógica vive en lib/push-controller.ts (probada en Node).
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
-import { api } from "./api/client";
+import { api, mockPushes } from "./api/client";
 import { API_MOCK } from "./api/config";
+import { type Banner, createPushController } from "./lib/push-controller";
 
+// Con la app abierta no se muestra el banner del sistema: lo reemplaza el
+// banner propio (ui/PushBanner.tsx), que respeta la navegación de la app.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowBanner: true,
+    shouldShowBanner: false,
     shouldShowList: true,
     shouldPlaySound: true,
     shouldSetBadge: false,
   }),
 });
 
-/** Ruta a abrir según los datos del push (`chargeId` o `planId`). */
-export function routeForNotification(
-  data: Record<string, unknown> | undefined,
-): string | null {
-  if (!data) return null;
-  if (typeof data.chargeId === "string")
-    return `/cobro/${encodeURIComponent(data.chargeId)}`;
-  if (typeof data.planId === "string") return "/planes";
-  if (data.type === "chat.message") return "/chat";
-  return null;
+export const push = createPushController({
+  navigate: (route) => router.push(route as never),
+});
+
+// Los listeners se registran al cargar el módulo (antes de montar la
+// navegación) para no perder el toque que abrió la app en frío; la ruta queda
+// pendiente hasta que haya sesión de operadora.
+if (Platform.OS !== "web") {
+  Notifications.addNotificationResponseReceivedListener((r) => {
+    push.handleResponse(r);
+  });
+  Notifications.addNotificationReceivedListener((n) => {
+    push.handleForeground(n);
+  });
+  Notifications.getLastNotificationResponseAsync()
+    .then((r) => {
+      if (push.handleResponse(r))
+        void Notifications.clearLastNotificationResponseAsync();
+    })
+    .catch(() => {});
 }
+
+// Modo demo: los avisos que «manda el worker» simulado se muestran como
+// notificación local (en web, directo como banner).
+mockPushes?.((p) => {
+  if (Platform.OS === "web") {
+    push.handleForeground({
+      request: {
+        identifier: `demo-${Date.now()}`,
+        content: { title: p.title, body: p.body, data: p.data },
+      },
+    });
+    return;
+  }
+  void Notifications.scheduleNotificationAsync({
+    content: { title: p.title, body: p.body, data: { ...p.data } },
+    trigger: null,
+  }).catch(() => {});
+});
 
 async function registerDevice(): Promise<void> {
   if (Platform.OS === "web" || !Device.isDevice) return;
@@ -42,36 +74,35 @@ async function registerDevice(): Promise<void> {
   const current = await Notifications.getPermissionsAsync();
   const granted =
     current.granted || (await Notifications.requestPermissionsAsync()).granted;
-  if (!granted) return;
+  if (!granted || API_MOCK) return; // En la demo los avisos son locales.
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ??
     Constants.easConfig?.projectId;
-  if (!projectId && !API_MOCK) return; // Sin proyecto de EAS no hay token de Expo.
-  const { data: expoToken } = await Notifications.getExpoPushTokenAsync(
-    projectId ? { projectId } : undefined,
-  );
+  if (!projectId) return; // Sin proyecto de EAS no hay token de Expo.
+  const { data: expoToken } = await Notifications.getExpoPushTokenAsync({
+    projectId,
+  });
   await api.POST("/devices", {
     body: { expoToken, platform: Platform.OS === "ios" ? "ios" : "android" },
   });
 }
 
-/** Mientras haya sesión de operadora: registra el dispositivo y escucha toques. */
+/** Mientras haya sesión de operadora: registra el dispositivo y navega con los avisos. */
 export function usePush(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
     registerDevice().catch(() => {
       // Sin permiso o sin red: la app sigue; los avisos llegan por SSE y WhatsApp.
     });
-    const open = (r: Notifications.NotificationResponse | null) => {
-      const to = routeForNotification(r?.notification.request.content.data);
-      if (to) router.push(to);
+    // Tras montar la navegación protegida: aplica el toque pendiente.
+    const t = setTimeout(() => push.setReady(true), 0);
+    return () => {
+      clearTimeout(t);
+      push.setReady(false);
     };
-    if (Platform.OS !== "web") {
-      Notifications.getLastNotificationResponseAsync()
-        .then(open)
-        .catch(() => {});
-    }
-    const sub = Notifications.addNotificationResponseReceivedListener(open);
-    return () => sub.remove();
   }, [enabled]);
+}
+
+export function usePushBanner(): Banner | null {
+  return useSyncExternalStore(push.subscribe, push.getBanner, push.getBanner);
 }

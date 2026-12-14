@@ -12,13 +12,14 @@ import {
 import { api } from "../../api/client";
 import { API_MOCK } from "../../api/config";
 import { call, errorMessage } from "../../api/errors";
-import type {
-  BankStatus,
-  Connection,
-  NotificationPreferences,
-} from "../../api/types";
+import type { BankStatus, Connection } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { formatMoney, formatPhone, relativeAgo } from "../../lib/format";
+import {
+  PUSH_PREFS,
+  type PushPrefKey,
+  withPrefDefaults,
+} from "../../lib/notifications";
 import { useAuth } from "../../state/auth";
 import { colors } from "../../theme/tokens";
 import {
@@ -43,6 +44,11 @@ const BANK: Record<
     tone: "wait",
     text: "Estamos registrando tu CLABE con el banco.",
   },
+  registrando: {
+    label: "Registrando",
+    tone: "wait",
+    text: "Estamos registrando tu CLABE con el banco.",
+  },
   pendiente: {
     label: "En revisión",
     tone: "wait",
@@ -58,6 +64,11 @@ const BANK: Record<
     tone: "bad",
     text: "El banco rechazó la cuenta. Revisa la CLABE y el titular.",
   },
+  "pendiente-manual": {
+    label: "En revisión",
+    tone: "wait",
+    text: "Revisamos tu cuenta a mano; te avisamos por WhatsApp.",
+  },
 };
 
 const CONNECTION: Record<
@@ -68,40 +79,6 @@ const CONNECTION: Record<
   closing: { label: "Desconectando…", tone: "wait" },
   invalid: { label: "Hay que reconectar", tone: "bad" },
   disconnected: { label: "Sin conectar", tone: "off" },
-};
-
-const PREFS: {
-  key: keyof NotificationPreferences;
-  label: string;
-  help: string;
-}[] = [
-  {
-    key: "paymentVerified",
-    label: "«¡Ya cayó!»",
-    help: "Cuando el banco confirma un pago.",
-  },
-  {
-    key: "planCreated",
-    label: "Planes por aprobar",
-    help: "Cuando el asistente propone algo.",
-  },
-  {
-    key: "chatMessage",
-    label: "Respuestas del asistente",
-    help: "Mensajes nuevos en el chat.",
-  },
-  {
-    key: "chargeUpdated",
-    label: "Cambios en cobros",
-    help: "Enviado, vencido, cancelado.",
-  },
-];
-
-const PREF_DEFAULTS: Required<NotificationPreferences> = {
-  paymentVerified: true,
-  planCreated: true,
-  chatMessage: true,
-  chargeUpdated: false,
 };
 
 function Row({ children }: { children: ReactNode }) {
@@ -160,7 +137,7 @@ export default function Ajustes() {
       await conns.reload({ silent: true });
     });
 
-  const setPref = (key: keyof NotificationPreferences, value: boolean) =>
+  const setPref = (key: PushPrefKey, value: boolean) =>
     act(`pref-${key}`, async () => {
       prefs.setData((p) => ({ ...p, [key]: value }));
       try {
@@ -198,8 +175,9 @@ export default function Ajustes() {
     void memory.reload({ silent: true });
   };
 
-  const bank = me.data ? BANK[me.data.bank.status] : null;
-  const p = { ...PREF_DEFAULTS, ...prefs.data };
+  const profile = me.data?.profile;
+  const bank = me.data?.bank ? BANK[me.data.bank.status] : null;
+  const p = withPrefDefaults(prefs.data);
 
   return (
     <ScrollView
@@ -219,7 +197,7 @@ export default function Ajustes() {
       <Section
         title="Perfil"
         right={
-          me.data ? (
+          profile ? (
             <Button
               label="Editar"
               kind="ghost"
@@ -233,21 +211,33 @@ export default function Ajustes() {
           <Loading />
         ) : me.data ? (
           <Card>
-            <KV k="Nombre" v={me.data.profile.name} />
-            <KV k="Consultorio" v={me.data.profile.clinic} />
-            {me.data.profile.specialty ? (
-              <KV k="Especialidad" v={me.data.profile.specialty} />
+            {profile ? (
+              <>
+                <KV k="Nombre" v={profile.name} />
+                <KV k="Consultorio" v={profile.clinic} />
+                {profile.specialty ? (
+                  <KV k="Especialidad" v={profile.specialty} />
+                ) : null}
+              </>
             ) : null}
             <KV k="Tu número" v={formatPhone(me.data.phone)} />
-            <KV k="Precio" v={formatMoney(me.data.profile.priceMinor)} />
-            <KV
-              k="Anticipo"
-              v={
-                me.data.profile.depositMinor
-                  ? formatMoney(me.data.profile.depositMinor)
-                  : "Sin anticipo"
-              }
-            />
+            {profile ? (
+              <>
+                <KV k="Precio" v={formatMoney(profile.priceMinor)} />
+                <KV
+                  k="Anticipo"
+                  v={
+                    profile.depositMinor
+                      ? formatMoney(profile.depositMinor)
+                      : "Sin anticipo"
+                  }
+                />
+              </>
+            ) : (
+              <Text style={ui.ink3}>
+                Cuenta de la plataforma: sin perfil ni cuenta propia.
+              </Text>
+            )}
           </Card>
         ) : (
           <ErrorBox
@@ -257,14 +247,14 @@ export default function Ajustes() {
         )}
       </Section>
 
-      {me.data && bank ? (
+      {profile && bank ? (
         <Section title="Cuenta para cobrar">
           <Card style={ui.gapS}>
             <Row>
-              <Text style={ui.strong}>CLABE {me.data.profile.clabeMasked}</Text>
+              <Text style={ui.strong}>CLABE {profile.clabeMasked}</Text>
               <Chip label={bank.label} tone={bank.tone} />
             </Row>
-            <Text style={ui.ink2}>{me.data.profile.holder}</Text>
+            <Text style={ui.ink2}>{profile.holder}</Text>
             <Text style={ui.ink3}>{bank.text}</Text>
           </Card>
         </Section>
@@ -323,7 +313,7 @@ export default function Ajustes() {
           <ErrorBox message={prefs.error} onRetry={() => prefs.reload()} />
         ) : (
           <Card>
-            {PREFS.map((x) => (
+            {PUSH_PREFS.map((x) => (
               <View key={x.key} style={s.pref}>
                 <View style={ui.grow}>
                   <Text style={ui.ink}>{x.label}</Text>

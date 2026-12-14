@@ -1,6 +1,6 @@
 // Chat con el asistente. La respuesta no llega en la respuesta HTTP: llega
 // como evento `chat.message` y se recarga el historial.
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
@@ -91,9 +91,12 @@ export default function Chat() {
     }
   }, []);
 
+  // Abierto desde un aviso (`?message=`): recarga para mostrar esa respuesta.
+  const { message: fromPush } = useLocalSearchParams<{ message?: string }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: recarga al cambiar el aviso.
   useEffect(() => {
     void loadLatest();
-  }, [loadLatest]);
+  }, [loadLatest, fromPush]);
 
   useAppEvents(["chat.message"], (e) => {
     if (

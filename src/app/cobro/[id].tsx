@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   RefreshControl,
   ScrollView,
@@ -8,10 +8,11 @@ import {
   View,
 } from "react-native";
 import { api } from "../../api/client";
-import { call, errorMessage } from "../../api/errors";
+import { call, callWithStatus, errorMessage } from "../../api/errors";
 import type { Charge } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { formatDateTime, formatMoney, maskedPhone } from "../../lib/format";
+import { CHARGE_CLOSED, chargeSettled, pollUntil } from "../../lib/settle";
 import { useAppEvents } from "../../state/events";
 import { colors } from "../../theme/tokens";
 import {
@@ -32,12 +33,7 @@ const ATTENDANCE: Record<Charge["attendance"], string> = {
 };
 
 /** El contrato rechaza (409) cancelar lo pagado, vencido o cancelado. */
-const CLOSED: Charge["status"][] = [
-  "verified",
-  "expired",
-  "cancelled",
-  "rejected",
-];
+const CLOSED: readonly Charge["status"][] = CHARGE_CLOSED;
 
 export default function CobroDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -48,6 +44,18 @@ export default function CobroDetalle() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Cancelación en cola (202): el worker la hará y llegará `charge.updated`. */
+  const [queued, setQueued] = useState(false);
+  const poll = useRef<AbortController | null>(null);
+
+  const status = charge.data?.status;
+  useEffect(() => {
+    if (queued && status && chargeSettled(status)) {
+      poll.current?.abort();
+      setQueued(false);
+    }
+  }, [queued, status]);
+  useEffect(() => () => poll.current?.abort(), []);
 
   useAppEvents(["charge.updated", "payment.verified"], (e) => {
     if (
@@ -62,11 +70,30 @@ export default function CobroDetalle() {
     setBusy(true);
     setError(null);
     try {
-      const updated = await call(
+      const r = await callWithStatus(
         api.POST("/charges/{id}/cancel", { params: { path: { id } } }),
       );
-      charge.setData(() => updated);
+      charge.setData(() => r.data);
       setConfirming(false);
+      if (r.status === 202 && !chargeSettled(r.data.status)) {
+        setQueued(true);
+        poll.current?.abort();
+        const ctl = new AbortController();
+        poll.current = ctl;
+        void pollUntil(
+          () => call(api.GET("/charges/{id}", { params: { path: { id } } })),
+          (c) => chargeSettled(c.status),
+          { signal: ctl.signal },
+        ).then(({ value, settled }) => {
+          if (ctl.signal.aborted) return;
+          if (value) charge.setData(() => value);
+          setQueued(false);
+          if (!settled)
+            setError(
+              "La cancelación sigue en proceso. Te avisamos cuando termine.",
+            );
+        });
+      }
     } catch (e) {
       setError(errorMessage(e));
       void charge.reload({ silent: true });
@@ -130,13 +157,18 @@ export default function CobroDetalle() {
         <KV
           k="Paciente"
           v={
-            <Text
-              style={s.link}
-              accessibilityRole="link"
-              onPress={() => router.push(`/paciente/${c.patient.id}`)}
-            >
-              {c.patient.alias}
-            </Text>
+            c.patient.id ? (
+              <Text
+                style={s.link}
+                accessibilityRole="link"
+                onPress={() => router.push(`/paciente/${c.patient.id}`)}
+              >
+                {c.patient.alias}
+              </Text>
+            ) : (
+              // Ya no está en el directorio (id null en el contrato).
+              <Text style={ui.ink}>{c.patient.alias}</Text>
+            )
           }
         />
         <KV k="Teléfono" v={maskedPhone(c.patient.phoneLast4)} />
@@ -166,7 +198,11 @@ export default function CobroDetalle() {
 
       {error ? <ErrorBox message={error} /> : null}
 
-      {!CLOSED.includes(c.status) ? (
+      {queued ? (
+        <View style={s.actions}>
+          <Loading label="Cancelando… el cobro se actualiza en un momento." />
+        </View>
+      ) : !CLOSED.includes(c.status) ? (
         confirming ? (
           <View style={s.actions}>
             <Text style={ui.ink}>

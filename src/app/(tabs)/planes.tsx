@@ -1,6 +1,7 @@
 // Planes del asistente. Nada que mueva dinero o le escriba a un paciente pasa
 // sin que la operadora toque «Aprobar» aquí (o diga «Sí» en WhatsApp).
-import { useEffect, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import {
   RefreshControl,
   ScrollView,
@@ -21,6 +22,7 @@ import {
   selectableSteps,
   toggleStep,
 } from "../../lib/plans";
+import { pollUntil } from "../../lib/settle";
 import { useAppEvents } from "../../state/events";
 import { colors } from "../../theme/tokens";
 import {
@@ -76,9 +78,11 @@ function StepLine({ step }: { step: PlanStep }) {
 function PendingPlan({
   plan,
   onChanged,
+  highlight,
 }: {
   plan: Plan;
   onChanged: (p: Plan | null) => void;
+  highlight?: boolean;
 }) {
   const now = useNow();
   const open = selectableSteps(plan);
@@ -125,7 +129,7 @@ function PendingPlan({
   }
 
   return (
-    <Card style={s.planCard}>
+    <Card style={highlight ? { ...s.planCard, ...s.planFocus } : s.planCard}>
       <View style={s.planHead}>
         <Text style={ui.ink2}>{SOURCE[plan.source]}</Text>
         <Text
@@ -229,7 +233,21 @@ function PendingPlan({
   );
 }
 
+/** Aprobado pero el worker sigue ejecutando: llega `plan.updated`. */
+function RunningPlan({ plan }: { plan: Plan }) {
+  return (
+    <Card style={s.planCard}>
+      <Text style={ui.strong}>Aprobado. Lo estoy haciendo…</Text>
+      {plan.steps.map((st) => (
+        <StepLine key={st.n} step={st} />
+      ))}
+      <Loading label="Te muestro el resultado en cuanto termine." />
+    </Card>
+  );
+}
+
 export default function Planes() {
+  const { plan: focusId } = useLocalSearchParams<{ plan?: string }>();
   const pending = useApi(
     () => call(api.GET("/plans", { params: { query: { status: "pending" } } })),
     [],
@@ -239,11 +257,64 @@ export default function Planes() {
     [],
   );
   const [justDone, setJustDone] = useState<Plan | null>(null);
+  /** Planes aprobados que el worker todavía ejecuta (siguen `pending`). */
+  const [running, setRunning] = useState<Map<string, Plan>>(new Map());
+  const polls = useRef(new Map<string, AbortController>());
+  useEffect(() => {
+    const map = polls.current;
+    return () => {
+      for (const c of map.values()) c.abort();
+    };
+  }, []);
 
-  useAppEvents(["plan.created"], () => {
+  const finish = (p: Plan) => {
+    polls.current.get(p.id)?.abort();
+    polls.current.delete(p.id);
+    setRunning((m) => {
+      if (!m.has(p.id)) return m;
+      const next = new Map(m);
+      next.delete(p.id);
+      return next;
+    });
+    setJustDone(p.status === "done" ? p : null);
+  };
+
+  const fetchPlan = (id: string) =>
+    call(api.GET("/plans/{id}", { params: { path: { id } } }));
+
+  // Abierto desde un aviso: el plan puede ya no estar pendiente.
+  const focused = useApi(
+    () => (focusId ? fetchPlan(focusId) : Promise.resolve(null)),
+    [focusId],
+  );
+
+  useAppEvents(["plan.created", "plan.updated"], (e) => {
     void pending.reload({ silent: true });
     void recent.reload({ silent: true });
+    if (e.type === "plan.updated") {
+      const { planId, status } = e.data as { planId: string; status: string };
+      if (focusId === planId) void focused.reload({ silent: true });
+      if (status !== "pending" && running.has(planId))
+        void fetchPlan(planId).then(finish, () => {});
+    }
+    if (e.type === "reset") void focused.reload({ silent: true });
   });
+
+  function waitFor(p: Plan) {
+    setRunning((m) => new Map(m).set(p.id, p));
+    const ctl = new AbortController();
+    polls.current.set(p.id, ctl);
+    void pollUntil(
+      () => fetchPlan(p.id),
+      (x) => x.status !== "pending",
+      { signal: ctl.signal, intervalMs: 3000, timeoutMs: 60_000 },
+    ).then(({ value }) => {
+      if (ctl.signal.aborted) return;
+      if (value) finish(value);
+      else finish(p);
+      reloadAll();
+    });
+  }
 
   // Al llegar un plan nuevo deja de mostrarse el resultado anterior.
   const firstId = pending.data?.items[0]?.id;
@@ -276,6 +347,14 @@ export default function Planes() {
         Planes
       </Title>
 
+      {focused.data && focused.data.status !== "pending" ? (
+        <Card style={s.result}>
+          <Text style={ui.strong}>
+            Ese plan ya no está por aprobar: {PLAN_STATUS[focused.data.status]}.
+          </Text>
+        </Card>
+      ) : null}
+
       {justDone ? (
         <Card style={s.result}>
           <Text style={ui.strong}>Listo. Así quedó:</Text>
@@ -290,16 +369,22 @@ export default function Planes() {
       ) : pending.error ? (
         <ErrorBox message={pending.error} onRetry={() => pending.reload()} />
       ) : pending.data?.items.length ? (
-        pending.data.items.map((p) => (
-          <PendingPlan
-            key={p.id}
-            plan={p}
-            onChanged={(updated) => {
-              setJustDone(updated);
-              reloadAll();
-            }}
-          />
-        ))
+        pending.data.items.map((p) => {
+          const r = running.get(p.id);
+          if (r) return <RunningPlan key={p.id} plan={r} />;
+          return (
+            <PendingPlan
+              key={p.id}
+              plan={p}
+              highlight={p.id === focusId}
+              onChanged={(updated) => {
+                if (updated?.status === "pending") waitFor(updated);
+                else setJustDone(updated);
+                reloadAll();
+              }}
+            />
+          );
+        })
       ) : (
         <Empty
           title="No hay planes por aprobar."
@@ -331,6 +416,7 @@ export default function Planes() {
 
 const s = StyleSheet.create({
   planCard: { gap: 6, marginBottom: 12, borderColor: colors.ink3 },
+  planFocus: { borderColor: colors.accent },
   planHead: {
     flexDirection: "row",
     justifyContent: "space-between",
