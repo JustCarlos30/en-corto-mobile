@@ -15,7 +15,10 @@ import { Card, StatusChip } from "./kit";
 export function ChargeRow({
   charge,
   showDay,
-}: { charge: Charge; showDay?: boolean }) {
+}: {
+  charge: Charge;
+  showDay?: boolean;
+}) {
   const when = showDay
     ? `${formatDay(charge.appointmentAt)} · ${formatTime(charge.appointmentAt)}`
     : formatTime(charge.appointmentAt);

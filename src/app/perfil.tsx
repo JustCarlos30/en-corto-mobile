@@ -16,14 +16,14 @@ import type { Me } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import { pesosInput } from "../lib/format";
 import {
+  emptyProfileForm,
   type ProfileErrors,
   type ProfileForm,
-  emptyProfileForm,
   validateProfileForm,
 } from "../lib/profile";
 import { colors } from "../theme/tokens";
-import { ProfileFields } from "../ui/ProfileFields";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
+import { ProfileFields } from "../ui/ProfileFields";
 
 function toForm(me: Me): ProfileForm {
   const p = me.profile;

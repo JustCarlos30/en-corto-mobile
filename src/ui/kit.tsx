@@ -14,13 +14,16 @@ import {
   type ViewStyle,
 } from "react-native";
 import type { PaymentStatus } from "../api/types";
-import { type Tone, statusInfo } from "../lib/format";
+import { statusInfo, type Tone } from "../lib/format";
 import { colors, radius } from "../theme/tokens";
 
 export function Title({
   children,
   sub,
-}: { children: ReactNode; sub?: ReactNode }) {
+}: {
+  children: ReactNode;
+  sub?: ReactNode;
+}) {
   return (
     <View style={s.titleBox}>
       <Text style={s.title} accessibilityRole="header">
@@ -35,7 +38,11 @@ export function Section({
   title,
   children,
   right,
-}: { title: string; children: ReactNode; right?: ReactNode }) {
+}: {
+  title: string;
+  children: ReactNode;
+  right?: ReactNode;
+}) {
   return (
     <View style={s.section}>
       <View style={s.sectionHead}>
@@ -201,7 +208,10 @@ export function Empty({ title, text }: { title: string; text?: string }) {
 export function ErrorBox({
   message,
   onRetry,
-}: { message: string; onRetry?: () => void }) {
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
   return (
     <View style={s.errorBox} accessibilityRole="alert">
       <Text style={s.errorText}>{message}</Text>

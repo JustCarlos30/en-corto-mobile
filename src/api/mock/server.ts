@@ -28,9 +28,9 @@ import type {
 import {
   DEMO_CODE,
   type DemoProfile,
+  demoProfile,
   LUIS_PENDIENTE,
   PRICE,
-  demoProfile,
   seed,
 } from "./data";
 

@@ -76,7 +76,10 @@ function StepLine({ step }: { step: PlanStep }) {
 function PendingPlan({
   plan,
   onChanged,
-}: { plan: Plan; onChanged: (p: Plan | null) => void }) {
+}: {
+  plan: Plan;
+  onChanged: (p: Plan | null) => void;
+}) {
   const now = useNow();
   const open = selectableSteps(plan);
   const [selected, setSelected] = useState<Set<number>>(() => new Set(open));

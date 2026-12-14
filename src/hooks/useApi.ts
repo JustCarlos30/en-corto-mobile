@@ -45,10 +45,13 @@ export function useApi<T>(
     }
   }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: las dependencias las da quien llama.
-  useEffect(() => {
-    void run("initial");
-  }, deps);
+  useEffect(
+    () => {
+      void run("initial");
+    },
+    // biome-ignore lint/correctness/useExhaustiveDependencies: las dependencias las da quien llama.
+    deps,
+  );
 
   const reload = useCallback(
     (opts?: { silent?: boolean }) => run(opts?.silent ? "silent" : "refresh"),

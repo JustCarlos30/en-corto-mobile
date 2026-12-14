@@ -14,15 +14,15 @@ import { ApiError, call, errorMessage } from "../api/errors";
 import type { SignupDraft } from "../api/types";
 import { formatMoney, pesosInput } from "../lib/format";
 import {
+  emptyProfileForm,
   type ProfileErrors,
   type ProfileForm,
-  emptyProfileForm,
   validateProfileForm,
 } from "../lib/profile";
 import { useAuth } from "../state/auth";
 import { colors } from "../theme/tokens";
-import { ProfileFields } from "../ui/ProfileFields";
 import { Button, Card, ErrorBox, KV, Loading, Title, ui } from "../ui/kit";
+import { ProfileFields } from "../ui/ProfileFields";
 import { DemoBanner } from "../ui/rows";
 
 export default function Alta() {
