@@ -1,0 +1,34 @@
+// Punto único de acceso a la API: sesión, cliente tipado y flujo de eventos.
+// En modo demo, el transporte es la API simulada (mock/server.ts); todo lo
+// demás (refresh con rotación, reintentos, SSE) corre igual que en real.
+import { fetch as expoFetch } from "expo/fetch";
+import createClient from "openapi-fetch";
+import { API_BASE, API_MOCK } from "./config";
+import { createMockServer } from "./mock/server";
+import { createSession } from "./session";
+import type { SseFetch } from "./sse";
+import { createRefreshStorage } from "./storage";
+import type { paths } from "./types";
+
+const mock = API_MOCK ? createMockServer({ baseUrl: API_BASE }) : null;
+
+export const session = createSession({
+  baseUrl: API_BASE,
+  fetch: mock ? mock.fetch : (request) => globalThis.fetch(request),
+  storage: createRefreshStorage(),
+});
+
+export const api = createClient<paths>({
+  baseUrl: API_BASE,
+  fetch: session.authFetch,
+});
+
+export const EVENTS_URL = `${API_BASE}/events`;
+
+/** fetch con cuerpo en streaming para SSE (expo/fetch en nativo y web). */
+export const sseFetch: SseFetch = mock
+  ? mock.sseFetch
+  : (url, init) =>
+      expoFetch(url, { headers: init.headers, signal: init.signal });
+
+export { API_MOCK };

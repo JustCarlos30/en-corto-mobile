@@ -1,12 +1,31 @@
 # src/api
 
-Cliente de la API HTTP (JSON) de [en-corto-backend](https://github.com/JustCarlos30/en-corto-backend).
-
-**Pendiente:** el contrato OpenAPI (`openapi.json`) todavía no existe en el backend. Cuando exista, el cliente y los tipos se generarán desde ahí (por ejemplo con [openapi-typescript](https://openapi-ts.dev/)) en lugar de escribirse a mano:
+Cliente de la API v1 de [en-corto-backend](https://github.com/JustCarlos30/en-corto-backend). El contrato es `openapi/openapi.yaml` (copia de `docs/api/openapi.yaml` del backend; las razones están en su `docs/api/DECISIONS.md`).
 
 ```sh
-pnpm dlx openapi-typescript "$EXPO_PUBLIC_API_URL/openapi.json" -o src/api/schema.d.ts
+gh api repos/JustCarlos30/en-corto-backend/contents/docs/api/openapi.yaml \
+  -H 'Accept: application/vnd.github.raw' > openapi/openapi.yaml
+pnpm api:types   # regenera schema.d.ts con openapi-typescript
 ```
 
-- La URL base sale de `EXPO_PUBLIC_API_URL` (ver `.env.example` y `config.ts`).
-- Este cliente no contiene lógica de negocio: reglas como «solo el banco confirma un pago» o «nada se envía sin el sí del operador» viven en el backend. Aquí solo se piden datos y se muestran.
+| Archivo | Qué hace |
+| --- | --- |
+| `schema.d.ts` | Tipos generados del contrato (no se edita a mano). |
+| `types.ts` | Alias cortos de los esquemas. |
+| `client.ts` | Cliente tipado (`openapi-fetch`), sesión y `fetch` para SSE. |
+| `session.ts` | Access token en memoria, refresh en `expo-secure-store`; rota en cada uso, un solo refresh a la vez, un reintento tras 401; refresh rechazado → login. |
+| `sse.ts` | Cliente de `/v1/events` con bearer en cabecera (fetch en streaming), `Last-Event-ID`, `reset`, reconexión con espera creciente. |
+| `errors.ts` | `call()` convierte la respuesta en dato o `ApiError` (`code` estable, `message` para mostrar). |
+| `mock/` | API simulada en memoria con los datos de la landing (12 citas de $550, falta Luis). |
+
+## Modo demo
+
+Sin `EXPO_PUBLIC_API_URL` (o con `EXPO_PUBLIC_API_MOCK=1`) el transporte es `mock/server.ts`: implementa el contrato completo en memoria, así que sesión, refresh y SSE corren igual que contra el backend.
+
+- Cualquier teléfono entra con el código `123456`; si termina en `0000` no tiene cuenta y abre el alta.
+- Aprobar el recordatorio a Luis hace que, unos segundos después, el «banco» confirme su pago (`payment.verified`). Fuera de la demo solo el webhook de pey puede hacerlo.
+- Los datos se reinician al cerrar la app.
+
+## Reglas
+
+Este cliente no contiene lógica de negocio. «Solo el banco confirma un pago» y «nada se envía sin el sí de la operadora» viven en el backend: la app muestra «¡Ya cayó!» solo con `status: verified` y solo aprueba planes con un toque explícito.
