@@ -1,0 +1,1134 @@
+// API v1 simulada dentro de la app (EXPO_PUBLIC_API_MOCK=1, o sin
+// EXPO_PUBLIC_API_URL). Implementa el contrato (openapi/openapi.yaml) en
+// memoria para que todas las pantallas funcionen sin backend. Se usa como el
+// `fetch` del cliente, así que sesión, refresh y SSE corren igual que en real.
+//
+// Simula también lo que haría el backend: el «banco» confirma el pago de Luis
+// unos segundos después de aprobar el recordatorio. Fuera de la demo, solo el
+// webhook de pey puede marcar un pago como verificado.
+//
+// No depende de React Native para poder probarse en Node.
+import { checkClabe } from "../../lib/clabe";
+import { formatMoney, mxDay } from "../../lib/format";
+import type { SseFetch, SseResponse, StreamReader } from "../sse";
+import type {
+  AppEvent,
+  Charge,
+  ChatMessage,
+  Device,
+  ErrorCode,
+  Me,
+  Patient,
+  Plan,
+  PlanStep,
+  Scope,
+  SignupDraft,
+  TokenPair,
+} from "../types";
+import {
+  DEMO_CODE,
+  type DemoProfile,
+  LUIS_PENDIENTE,
+  PRICE,
+  demoProfile,
+  seed,
+} from "./data";
+
+export interface MockOptions {
+  baseUrl: string;
+  now?: () => number;
+  /** Retraso simulado de red (ms). */
+  latency?: number;
+  /** Multiplica los tiempos de las simulaciones (0 = inmediato). */
+  timeScale?: number;
+}
+
+type Json = Record<string, unknown> | unknown[] | null;
+type Reply = { status: number; body?: Json; headers?: Record<string, string> };
+type Ctx = {
+  params: Record<string, string>;
+  query: Record<string, string>;
+  body: unknown;
+  session: MockSession | null;
+};
+
+interface MockSession {
+  id: string;
+  phone: string;
+  scope: Scope;
+  label?: string;
+  createdAt: string;
+  lastUsedAt: string;
+  revoked: boolean;
+}
+
+interface Account {
+  phone: string;
+  active: boolean;
+  profile: DemoProfile | null;
+  draft: (Omit<SignupDraft, "clabeMasked"> & { clabe: string }) | null;
+  bank: Me["bank"]["status"];
+}
+
+const ACCESS_MS = 15 * 60_000;
+const REFRESH_MS = 30 * 86_400_000;
+const ALPHABET =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+function token(): string {
+  let t = "";
+  for (let i = 0; i < 43; i++) t += ALPHABET[Math.floor(Math.random() * 64)];
+  return t;
+}
+
+const err = (status: number, code: ErrorCode, message: string): Reply => ({
+  status,
+  body: { error: { code, message } },
+});
+const ok = (body: Json, status = 200): Reply => ({ status, body });
+const masked = (clabe: string) => `•••• ${clabe.slice(-4)}`;
+/** Minúsculas y sin acentos (quita las marcas combinantes U+0300–U+036F). */
+const fold = (s: string) =>
+  Array.from(s.normalize("NFD"))
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 0x300 || code > 0x36f;
+    })
+    .join("")
+    .toLowerCase();
+
+function parseQuery(qs: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of qs.split("&")) {
+    if (!part) continue;
+    const [k = "", v = ""] = part.split("=");
+    out[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, " "));
+  }
+  return out;
+}
+
+function paginate<T>(items: T[], query: Record<string, string>) {
+  const limit = Math.min(200, Math.max(1, Number(query.limit ?? 50) || 50));
+  const start = Number(query.cursor ?? 0) || 0;
+  const page = items.slice(start, start + limit);
+  const next = start + limit < items.length ? String(start + limit) : null;
+  return { items: page, nextCursor: next };
+}
+
+export function createMockServer(opts: MockOptions) {
+  const now = opts.now ?? Date.now;
+  const latency = opts.latency ?? 250;
+  const scale = opts.timeScale ?? 1;
+  const later = (ms: number, fn: () => void) => setTimeout(fn, ms * scale);
+  const iso = () => new Date(now()).toISOString();
+
+  const db = seed(now());
+  const accounts = new Map<string, Account>();
+  const sessions = new Map<string, MockSession>();
+  const access = new Map<string, { sessionId: string; expiresAt: number }>();
+  const refresh = new Map<
+    string,
+    { sessionId: string; used: boolean; expiresAt: number }
+  >();
+  const devices = new Map<string, Device & { token: string }>();
+  const chatClientIds = new Map<string, ChatMessage>();
+  let seq = 0;
+  let ids = 100;
+  const events: AppEvent[] = [];
+  const subscribers = new Set<(e: AppEvent) => void>();
+
+  // ---- cuentas y sesiones -------------------------------------------------
+
+  /** Teléfonos que terminan en 0000 no tienen cuenta: sirven para probar el alta. */
+  function account(phone: string): Account {
+    let a = accounts.get(phone);
+    if (!a) {
+      const isNew = phone.endsWith("0000");
+      a = {
+        phone,
+        active: !isNew,
+        profile: isNew ? null : { ...demoProfile },
+        draft: null,
+        bank: "activa",
+      };
+      accounts.set(phone, a);
+    }
+    return a;
+  }
+
+  function issue(sessionId: string): TokenPair {
+    const s = sessions.get(sessionId) as MockSession;
+    const a = token();
+    const r = token();
+    access.set(a, { sessionId, expiresAt: now() + ACCESS_MS });
+    refresh.set(r, { sessionId, used: false, expiresAt: now() + REFRESH_MS });
+    return {
+      accessToken: a,
+      accessExpiresAt: new Date(now() + ACCESS_MS).toISOString(),
+      refreshToken: r,
+      refreshExpiresAt: new Date(now() + REFRESH_MS).toISOString(),
+      scope: s.scope,
+    };
+  }
+
+  function revoke(sessionId: string) {
+    const s = sessions.get(sessionId);
+    if (s) s.revoked = true;
+    for (const [k, v] of access)
+      if (v.sessionId === sessionId) access.delete(k);
+    for (const [k, v] of refresh)
+      if (v.sessionId === sessionId) refresh.delete(k);
+  }
+
+  function authenticate(header: string | null): MockSession | null {
+    const m = /^Bearer (\S+)$/.exec(header ?? "");
+    if (!m) return null;
+    const entry = access.get(m[1] as string);
+    if (!entry || entry.expiresAt <= now()) return null;
+    const s = sessions.get(entry.sessionId);
+    if (!s || s.revoked) return null;
+    s.lastUsedAt = iso();
+    return s;
+  }
+
+  function me(s: MockSession): Me {
+    const a = account(s.phone);
+    const p = a.profile ?? demoProfile;
+    return {
+      operatorId: `op-${s.phone.slice(-4)}`,
+      businessId: "biz-demo",
+      phone: s.phone,
+      profile: {
+        name: p.name,
+        clinic: p.clinic,
+        ...(p.specialty ? { specialty: p.specialty } : {}),
+        priceMinor: p.priceMinor,
+        depositMinor: p.depositMinor,
+        clabeMasked: masked(p.clabe),
+        holder: p.holder,
+      },
+      bank: { status: a.bank },
+      channel: "en-corto",
+    };
+  }
+
+  // ---- eventos ------------------------------------------------------------
+
+  function publish<T extends AppEvent["type"]>(
+    type: T,
+    data: AppEvent["data"],
+  ) {
+    seq++;
+    const e: AppEvent = { id: String(seq), type, at: iso(), data };
+    events.push(e);
+    if (events.length > 500) events.shift();
+    for (const s of subscribers) s(e);
+  }
+
+  // ---- reglas simuladas ---------------------------------------------------
+
+  function expirePlans() {
+    for (const p of db.plans) {
+      if (p.status === "pending" && new Date(p.expiresAt).getTime() <= now()) {
+        p.status = "expired";
+      }
+    }
+  }
+
+  function setChargeStatus(c: Charge, status: Charge["status"]) {
+    c.status = status;
+    publish("charge.updated", { chargeId: c.id, status });
+  }
+
+  /** El «banco» confirma el pago (solo en la demo). */
+  function bankConfirms(c: Charge) {
+    if (c.status === "verified" || c.status === "cancelled") return;
+    c.status = "verified";
+    c.verifiedAt = iso();
+    publish("charge.updated", { chargeId: c.id, status: "verified" });
+    publish("payment.verified", {
+      chargeId: c.id,
+      amountMinor: c.amountMinor,
+      alias: c.patient.alias,
+      verifiedAt: c.verifiedAt,
+    });
+  }
+
+  function pendingLuis(): Charge | undefined {
+    const today = mxDay(new Date(now()));
+    return db.charges.find(
+      (c) =>
+        c.patient.id === LUIS_PENDIENTE &&
+        c.status === "pending" &&
+        mxDay(new Date(c.appointmentAt)) === today,
+    );
+  }
+
+  function proposePlan(
+    steps: Omit<PlanStep, "state">[],
+    source: Plan["source"],
+  ): Plan {
+    for (const p of db.plans) if (p.status === "pending") p.status = "expired";
+    const plan: Plan = {
+      id: `plan-${++ids}`,
+      status: "pending",
+      source,
+      createdAt: iso(),
+      expiresAt: new Date(now() + 30 * 60_000).toISOString(),
+      steps: steps.map((s) => ({ ...s, state: "pending" })),
+    };
+    db.plans.unshift(plan);
+    publish("plan.created", {
+      planId: plan.id,
+      steps: plan.steps.length,
+      expiresAt: plan.expiresAt,
+    });
+    return plan;
+  }
+
+  function executeStep(step: PlanStep): void {
+    step.state = "done";
+    if (step.kind === "remind" && /Luis Hernández/.test(step.summary)) {
+      step.result = "Le escribí solo a Luis Hernández.";
+      const c = pendingLuis();
+      if (c) later(5000, () => bankConfirms(c));
+      return;
+    }
+    if (step.kind === "attendance") {
+      const c = db.charges.find(
+        (x) => x.patient.id === LUIS_PENDIENTE && x.attendance === "scheduled",
+      );
+      if (c) c.attendance = "attended";
+      step.result = "Asistencia marcada.";
+      return;
+    }
+    if (step.kind === "chargeNew" || step.kind === "charge") {
+      const [who = "", amount = "", when = "", concept = "Consulta"] =
+        step.summary
+          .replace(/^Cobrar\s+/i, "")
+          .split("|")
+          .map((s) => s.trim());
+      const patient =
+        db.patients.find((p) => fold(p.alias) === fold(who)) ??
+        (db.patients[0] as Patient);
+      const c: Charge = {
+        id: `c-${++ids}`,
+        patient: {
+          id: patient.id,
+          alias: patient.alias,
+          phoneLast4: patient.phone.slice(-4),
+        },
+        amountMinor: Math.round(Number(amount) * 100) || PRICE,
+        concept,
+        appointmentAt: Number.isNaN(Date.parse(when))
+          ? iso()
+          : new Date(when).toISOString(),
+        status: "pending",
+        attendance: "scheduled",
+        payMethod: "push",
+        createdAt: iso(),
+        approvedAt: iso(),
+        expiresAt: new Date(now() + 86_400_000).toISOString(),
+      };
+      db.charges.push(c);
+      publish("charge.updated", { chargeId: c.id, status: c.status });
+      step.result = `Cobro de ${formatMoney(c.amountMinor)} enviado a ${patient.alias}.`;
+      return;
+    }
+    step.result = "Hecho.";
+  }
+
+  function todaySummary(): string {
+    const today = mxDay(new Date(now()));
+    const list = db.charges.filter(
+      (c) =>
+        mxDay(new Date(c.appointmentAt)) === today && c.status !== "cancelled",
+    );
+    const paid = list.filter((c) => c.status === "verified");
+    const total = paid.reduce((s, c) => s + c.amountMinor, 0);
+    return `Van ${paid.length} de ${list.length}: ${formatMoney(total)} confirmados por el banco.`;
+  }
+
+  function assistantReply(text: string): { text: string; planId?: string } {
+    const t = fold(text);
+    const luis = pendingLuis();
+    if (/recuerd|luis|falta/.test(t) && luis) {
+      const plan = proposePlan(
+        [
+          {
+            n: 1,
+            kind: "remind",
+            summary: `Recordarle a Luis Hernández (•••• ${luis.patient.phoneLast4}) su cobro de ${formatMoney(luis.amountMinor)} de hoy`,
+          },
+        ],
+        "assistant",
+      );
+      return {
+        text: "Falta Luis Hernández. Te dejé el plan en Planes: recordarle su pago. No le escribo hasta que lo apruebes.",
+        planId: plan.id,
+      };
+    }
+    if (/hoy|van|cuant|como vamos/.test(t)) return { text: todaySummary() };
+    if (/hola|buen/.test(t))
+      return {
+        text: "¡Hola! ¿Qué hacemos? Puedo decirte cómo vas hoy o recordarle a quien falte.",
+      };
+    return {
+      text: "En la demo entiendo poco. Prueba «¿Cómo vamos hoy?» o «Recuérdale a Luis».",
+    };
+  }
+
+  // ---- validación ---------------------------------------------------------
+
+  type Draft = NonNullable<Account["draft"]>;
+  function validateProfile(
+    b: Record<string, unknown>,
+    partial: boolean,
+  ): Reply | Partial<Draft> {
+    const out: Partial<Draft> = {};
+    const str = (
+      k: string,
+      min: number,
+      max: number,
+      label: string,
+    ): Reply | null => {
+      if (b[k] === undefined)
+        return partial || min === 0
+          ? null
+          : err(422, "unprocessable", `Falta ${label}.`);
+      const v = b[k];
+      if (typeof v !== "string" || v.trim().length < min || v.length > max) {
+        return err(
+          422,
+          "unprocessable",
+          `Revisa ${label} (${min} a ${max} letras).`,
+        );
+      }
+      (out as Record<string, unknown>)[k] = v.trim();
+      return null;
+    };
+    const e =
+      str("name", 2, 60, "tu nombre") ??
+      str("clinic", 2, 60, "el nombre del consultorio") ??
+      str("holder", 2, 80, "el titular de la cuenta");
+    if (e) return e;
+    if (b.specialty !== undefined && b.specialty !== null) {
+      if (typeof b.specialty !== "string" || b.specialty.length > 40) {
+        return err(422, "unprocessable", "La especialidad es muy larga.");
+      }
+      out.specialty = b.specialty.trim();
+    }
+    if (b.priceMinor !== undefined || !partial) {
+      const p = b.priceMinor;
+      if (
+        typeof p !== "number" ||
+        !Number.isInteger(p) ||
+        p < 100 ||
+        p > 10_000_000
+      ) {
+        return err(422, "unprocessable", "El precio va de $1 a $100,000.");
+      }
+      out.priceMinor = p;
+    }
+    if (b.depositMinor !== undefined) {
+      const d = b.depositMinor;
+      if (typeof d !== "number" || !Number.isInteger(d) || d < 0) {
+        return err(422, "unprocessable", "Revisa el anticipo.");
+      }
+      out.depositMinor = d;
+    }
+    if (b.clabe !== undefined || !partial) {
+      if (typeof b.clabe !== "string" || !checkClabe(b.clabe).ok) {
+        return err(
+          422,
+          "unprocessable",
+          "La CLABE no es válida. Revisa los 18 dígitos.",
+        );
+      }
+      out.clabe = b.clabe;
+    }
+    return out;
+  }
+
+  const isReply = (x: unknown): x is Reply =>
+    typeof x === "object" &&
+    x !== null &&
+    "status" in x &&
+    typeof (x as Reply).status === "number";
+
+  // ---- rutas --------------------------------------------------------------
+
+  type Handler = (ctx: Ctx) => Reply;
+  type Access = "public" | "any" | "operator";
+  const routes: {
+    method: string;
+    re: RegExp;
+    keys: string[];
+    access: Access;
+    h: Handler;
+  }[] = [];
+  function route(
+    method: string,
+    path: string,
+    accessLevel: Access,
+    h: Handler,
+  ) {
+    const keys: string[] = [];
+    const re = new RegExp(
+      `^${path.replace(/\{(\w+)\}/g, (_, k: string) => {
+        keys.push(k);
+        return "([^/]+)";
+      })}$`,
+    );
+    routes.push({ method, re, keys, access: accessLevel, h });
+  }
+
+  route("POST", "/auth/otp", "public", ({ body }) => {
+    const phone = (body as { phone?: unknown })?.phone;
+    if (typeof phone !== "string" || !/^\d{10}$/.test(phone)) {
+      return err(400, "bad_request", "Escribe tu teléfono a 10 dígitos.");
+    }
+    return ok(
+      {
+        expiresAt: new Date(now() + 5 * 60_000).toISOString(),
+        resendAfterSeconds: 60,
+        testCode: DEMO_CODE,
+      },
+      202,
+    );
+  });
+
+  route("POST", "/auth/otp/verify", "public", ({ body }) => {
+    const b = (body ?? {}) as {
+      phone?: string;
+      code?: string;
+      deviceLabel?: string;
+    };
+    if (
+      typeof b.phone !== "string" ||
+      !/^\d{10}$/.test(b.phone) ||
+      !/^\d{6}$/.test(b.code ?? "")
+    ) {
+      return err(400, "bad_request", "Revisa el teléfono y el código.");
+    }
+    if (b.code !== DEMO_CODE)
+      return err(401, "unauthorized", "El código no es correcto o ya venció.");
+    const a = account(b.phone);
+    const s: MockSession = {
+      id: `s-${++ids}`,
+      phone: b.phone,
+      scope: a.active ? "operator" : "signup",
+      ...(b.deviceLabel ? { label: b.deviceLabel } : {}),
+      createdAt: iso(),
+      lastUsedAt: iso(),
+      revoked: false,
+    };
+    sessions.set(s.id, s);
+    if (
+      a.active &&
+      ![...sessions.values()].some((x) => x.label === "iPad del consultorio")
+    ) {
+      sessions.set("s-ipad", {
+        id: "s-ipad",
+        phone: b.phone,
+        scope: "operator",
+        label: "iPad del consultorio",
+        createdAt: new Date(now() - 9 * 86_400_000).toISOString(),
+        lastUsedAt: new Date(now() - 2 * 3_600_000).toISOString(),
+        revoked: false,
+      });
+    }
+    return ok(issue(s.id));
+  });
+
+  route("POST", "/auth/refresh", "public", ({ body }) => {
+    const rt = (body as { refreshToken?: string })?.refreshToken ?? "";
+    const entry = refresh.get(rt);
+    if (!entry || entry.expiresAt <= now())
+      return err(401, "unauthorized", "La sesión terminó.");
+    if (entry.used) {
+      // Reutilización: se revoca toda la familia.
+      revoke(entry.sessionId);
+      return err(401, "unauthorized", "La sesión terminó. Vuelve a entrar.");
+    }
+    const s = sessions.get(entry.sessionId);
+    if (!s || s.revoked) return err(401, "unauthorized", "La sesión terminó.");
+    entry.used = true;
+    return ok(issue(s.id));
+  });
+
+  route("POST", "/auth/logout", "any", ({ session }) => {
+    revoke((session as MockSession).id);
+    return { status: 204 };
+  });
+
+  route("GET", "/auth/sessions", "any", ({ session }) => {
+    const mine = session as MockSession;
+    const items = [...sessions.values()]
+      .filter((s) => s.phone === mine.phone && !s.revoked)
+      .map((s) => ({
+        id: s.id,
+        scope: s.scope,
+        ...(s.label ? { label: s.label } : {}),
+        createdAt: s.createdAt,
+        lastUsedAt: s.lastUsedAt,
+        current: s.id === mine.id,
+      }));
+    return ok({ items });
+  });
+
+  route("DELETE", "/auth/sessions/{id}", "any", ({ session, params }) => {
+    const s = sessions.get(params.id as string);
+    if (!s || s.revoked || s.phone !== (session as MockSession).phone) {
+      return err(404, "not_found", "Esa sesión ya no existe.");
+    }
+    revoke(s.id);
+    return { status: 204 };
+  });
+
+  route("GET", "/signup/draft", "any", ({ session }) => {
+    const a = account((session as MockSession).phone);
+    if (a.active) return ok({ status: "activa", draft: null });
+    const d = a.draft;
+    const draft = d
+      ? (({ clabe, ...rest }) => ({ ...rest, clabeMasked: masked(clabe) }))(d)
+      : null;
+    return ok({ status: "prospecto", draft });
+  });
+
+  route("PUT", "/signup/draft", "any", ({ session, body }) => {
+    const a = account((session as MockSession).phone);
+    if (a.active) return err(409, "conflict", "Este teléfono ya tiene cuenta.");
+    const v = validateProfile((body ?? {}) as Record<string, unknown>, false);
+    if (isReply(v)) return v;
+    a.draft = {
+      ...(v as Draft),
+      depositMinor: (v as Partial<Draft>).depositMinor ?? 0,
+    };
+    const { clabe, ...rest } = a.draft;
+    return ok({ draft: { ...rest, clabeMasked: masked(clabe) } });
+  });
+
+  route("POST", "/signup/confirm", "any", ({ session }) => {
+    const s = session as MockSession;
+    const a = account(s.phone);
+    if (a.active) return err(409, "conflict", "La cuenta ya está activa.");
+    if (!a.draft) return err(409, "conflict", "Primero llena tus datos.");
+    a.profile = { ...a.draft };
+    a.active = true;
+    a.bank = "por-registrar";
+    for (const x of sessions.values())
+      if (x.phone === s.phone && x.scope === "signup") x.scope = "operator";
+    later(4000, () => {
+      a.bank = "pendiente";
+    });
+    return ok(me(s));
+  });
+
+  route("GET", "/me", "operator", ({ session }) =>
+    ok(me(session as MockSession)),
+  );
+
+  route("PATCH", "/me", "operator", ({ session, body }) => {
+    const s = session as MockSession;
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (Object.keys(b).length === 0)
+      return err(422, "unprocessable", "No hay cambios.");
+    const v = validateProfile(b, true);
+    if (isReply(v)) return v;
+    const a = account(s.phone);
+    const p = (a.profile ?? { ...demoProfile }) as DemoProfile;
+    const changes = v as Partial<Draft>;
+    if (b.specialty === null) p.specialty = undefined;
+    a.profile = { ...p, ...changes };
+    if (changes.clabe || changes.holder) a.bank = "por-registrar";
+    return ok(me(s));
+  });
+
+  route("GET", "/charges", "operator", ({ query }) => {
+    const list = db.charges
+      .filter((c) => {
+        const day = mxDay(new Date(c.appointmentAt));
+        if (query.from && day < query.from) return false;
+        if (query.to && day > query.to) return false;
+        if (query.status && c.status !== query.status) return false;
+        return true;
+      })
+      .sort((a, b) => b.appointmentAt.localeCompare(a.appointmentAt));
+    return ok(paginate(list, query));
+  });
+
+  route("GET", "/charges/{id}", "operator", ({ params }) => {
+    const c = db.charges.find((x) => x.id === params.id);
+    return c ? ok(c) : err(404, "not_found", "Ese cobro no existe.");
+  });
+
+  route("POST", "/charges/{id}/cancel", "operator", ({ params }) => {
+    const c = db.charges.find((x) => x.id === params.id);
+    if (!c) return err(404, "not_found", "Ese cobro no existe.");
+    if (["verified", "expired", "cancelled", "rejected"].includes(c.status)) {
+      return err(
+        409,
+        "conflict",
+        "Ese cobro ya está pagado, vencido o cancelado.",
+      );
+    }
+    setChargeStatus(c, "cancelled");
+    return ok(c);
+  });
+
+  route("GET", "/plans", "operator", ({ query }) => {
+    expirePlans();
+    const list = db.plans.filter(
+      (p) => !query.status || p.status === query.status,
+    );
+    return ok(paginate(list, query));
+  });
+
+  route("POST", "/plans", "operator", ({ body }) => {
+    const steps = (body as { steps?: unknown })?.steps;
+    if (!Array.isArray(steps) || steps.length < 1 || steps.length > 20) {
+      return err(422, "unprocessable", "El plan necesita de 1 a 20 pasos.");
+    }
+    const parsed: Omit<PlanStep, "state">[] = [];
+    for (const [i, raw] of steps.entries()) {
+      if (typeof raw !== "string" || raw.length > 300) {
+        return err(422, "unprocessable", `No entiendo el paso ${i + 1}.`);
+      }
+      if (/^Cobrar\s+[^|]+\|\s*\d+(\.\d+)?/i.test(raw))
+        parsed.push({ n: i + 1, kind: "chargeNew", summary: raw });
+      else if (/^Recordar/i.test(raw))
+        parsed.push({ n: i + 1, kind: "remind", summary: raw });
+      else return err(422, "unprocessable", `No entiendo el paso ${i + 1}.`);
+    }
+    return ok(proposePlan(parsed, "app"), 201);
+  });
+
+  route("GET", "/plans/{id}", "operator", ({ params }) => {
+    expirePlans();
+    const p = db.plans.find((x) => x.id === params.id);
+    return p ? ok(p) : err(404, "not_found", "Ese plan no existe.");
+  });
+
+  route("POST", "/plans/{id}/approve", "operator", ({ params, body }) => {
+    expirePlans();
+    const p = db.plans.find((x) => x.id === params.id);
+    if (!p) return err(404, "not_found", "Ese plan no existe.");
+    if (p.status !== "pending")
+      return err(
+        409,
+        "conflict",
+        "El plan venció, ya se aprobó o fue reemplazado.",
+      );
+    const wanted = (body as { steps?: unknown } | null)?.steps;
+    if (
+      wanted !== undefined &&
+      (!Array.isArray(wanted) ||
+        wanted.some((n) => !Number.isInteger(n) || n < 1))
+    ) {
+      return err(400, "bad_request", "Pasos inválidos.");
+    }
+    const chosen = new Set(
+      (wanted as number[] | undefined) ?? p.steps.map((s) => s.n),
+    );
+    for (const step of p.steps) {
+      if (step.state !== "pending") continue;
+      if (chosen.has(step.n)) executeStep(step);
+      else step.state = "skipped";
+    }
+    p.status = "done";
+    return ok({ plan: p });
+  });
+
+  route("POST", "/plans/{id}/reject", "operator", ({ params }) => {
+    expirePlans();
+    const p = db.plans.find((x) => x.id === params.id);
+    if (!p) return err(404, "not_found", "Ese plan no existe.");
+    if (p.status !== "pending")
+      return err(409, "conflict", "Ese plan ya no está pendiente.");
+    p.status = "rejected";
+    for (const s of p.steps) if (s.state === "pending") s.state = "skipped";
+    return { status: 204 };
+  });
+
+  route("GET", "/chat/messages", "operator", ({ query }) =>
+    ok(paginate(db.chat, query)),
+  );
+
+  route("POST", "/chat/messages", "operator", ({ body }) => {
+    const b = (body ?? {}) as { text?: unknown; clientId?: unknown };
+    if (
+      typeof b.text !== "string" ||
+      b.text.trim().length < 1 ||
+      b.text.length > 2000
+    ) {
+      return err(
+        422,
+        "unprocessable",
+        "Escribe un mensaje (hasta 2000 letras).",
+      );
+    }
+    const clientId = typeof b.clientId === "string" ? b.clientId : null;
+    const seen = clientId ? chatClientIds.get(clientId) : undefined;
+    if (seen) return ok(seen, 202);
+    const msg: ChatMessage = {
+      id: `m${++ids}`,
+      role: "operadora",
+      channel: "app",
+      text: b.text.trim(),
+      status: "queued",
+      at: iso(),
+    };
+    db.chat.unshift(msg);
+    if (clientId) chatClientIds.set(clientId, msg);
+    const text = msg.text;
+    later(1200, () => {
+      msg.status = "done";
+      const r = assistantReply(text);
+      const reply: ChatMessage = {
+        id: `m${++ids}`,
+        role: "asistente",
+        channel: "app",
+        text: r.text,
+        at: iso(),
+        ...(r.planId ? { planId: r.planId } : {}),
+      };
+      db.chat.unshift(reply);
+      publish("chat.message", { messageId: reply.id, role: "asistente" });
+    });
+    return ok({ ...msg }, 202);
+  });
+
+  route("GET", "/payments", "operator", ({ query }) => {
+    const list = db.charges
+      .filter((c) => c.status === "verified" && c.verifiedAt)
+      .filter((c) => {
+        const day = mxDay(new Date(c.verifiedAt as string));
+        return (
+          !(query.from && day < query.from) && !(query.to && day > query.to)
+        );
+      })
+      .sort((a, b) =>
+        (b.verifiedAt as string).localeCompare(a.verifiedAt as string),
+      )
+      .map((c) => ({
+        chargeId: c.id,
+        alias: c.patient.alias,
+        amountMinor: c.amountMinor,
+        concept: c.concept,
+        verifiedAt: c.verifiedAt as string,
+      }));
+    return ok(paginate(list, query));
+  });
+
+  route("GET", "/patients", "operator", ({ query }) => {
+    const q = fold(query.q ?? "").trim();
+    const digits = q.replace(/\D/g, "");
+    const list = db.patients
+      .filter(
+        (p) =>
+          !q ||
+          fold(p.alias).includes(q) ||
+          (digits.length >= 3 && p.phone.includes(digits)),
+      )
+      .sort((a, b) => a.alias.localeCompare(b.alias, "es"));
+    return ok(paginate(list, query));
+  });
+
+  route("POST", "/patients", "operator", ({ body }) => {
+    const list = (body as { patients?: unknown })?.patients;
+    if (!Array.isArray(list) || list.length < 1 || list.length > 200) {
+      return err(422, "unprocessable", "Agrega de 1 a 200 pacientes.");
+    }
+    let saved = 0;
+    let skipped = 0;
+    for (const raw of list) {
+      const p = raw as { alias?: unknown; phone?: unknown; consent?: unknown };
+      if (
+        typeof p.alias !== "string" ||
+        !p.alias.trim() ||
+        p.alias.length > 80
+      ) {
+        return err(422, "unprocessable", "Cada paciente necesita un nombre.");
+      }
+      if (typeof p.phone !== "string" || !/^\d{10}$/.test(p.phone)) {
+        return err(
+          422,
+          "unprocessable",
+          `El teléfono de ${p.alias} debe tener 10 dígitos.`,
+        );
+      }
+      if (typeof p.consent !== "boolean")
+        return err(422, "unprocessable", "Falta el consentimiento.");
+      if (db.patients.some((x) => x.phone === p.phone)) {
+        skipped++;
+        continue;
+      }
+      db.patients.push({
+        id: `p${++ids}`,
+        alias: p.alias.trim(),
+        phone: p.phone,
+        consent: p.consent,
+        reminders: p.consent,
+      });
+      saved++;
+    }
+    return ok({ saved, skipped });
+  });
+
+  route("GET", "/patients/{id}", "operator", ({ params }) => {
+    const p = db.patients.find((x) => x.id === params.id);
+    if (!p) return err(404, "not_found", "Ese paciente no existe.");
+    const charges = db.charges
+      .filter((c) => c.patient.id === p.id)
+      .sort((a, b) => b.appointmentAt.localeCompare(a.appointmentAt))
+      .slice(0, 50);
+    return ok({
+      ...p,
+      charges,
+      stats: {
+        verifiedPayments: charges.filter((c) => c.status === "verified").length,
+        missed: charges.filter((c) => c.attendance === "missed").length,
+      },
+    });
+  });
+
+  route("GET", "/agenda", "operator", ({ query }) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(query.day ?? ""))
+      return err(400, "bad_request", "Falta el día.");
+    const items = db.charges
+      .filter((c) => mxDay(new Date(c.appointmentAt)) === query.day)
+      .sort((a, b) => a.appointmentAt.localeCompare(b.appointmentAt));
+    return ok({ day: query.day as string, items });
+  });
+
+  route("GET", "/memory", "operator", () =>
+    ok({ available: true, items: db.memory }),
+  );
+
+  route("DELETE", "/memory/{id}", "operator", ({ params }) => {
+    const i = db.memory.findIndex((f) => f.id === params.id);
+    if (i === -1) return err(404, "not_found", "Ese dato ya no está.");
+    db.memory.splice(i, 1);
+    return { status: 204 };
+  });
+
+  route("GET", "/connections", "operator", () =>
+    ok({ available: true, items: db.connections }),
+  );
+
+  route("POST", "/connections/{provider}/connect", "operator", ({ params }) => {
+    const c = db.connections.find((x) => x.provider === params.provider);
+    if (!c) return err(404, "not_found", "Esa conexión no existe.");
+    if (c.state === "active") return err(409, "conflict", "Ya está conectada.");
+    // Simula que la operadora autoriza en el navegador.
+    later(3000, () => {
+      c.state = "active";
+      c.account = "so•••@gmail.com";
+      c.connectedAt = iso();
+    });
+    return ok({ url: "https://example.com/?en-corto-demo=google-calendar" });
+  });
+
+  route(
+    "POST",
+    "/connections/{provider}/disconnect",
+    "operator",
+    ({ params }) => {
+      const c = db.connections.find((x) => x.provider === params.provider);
+      if (!c || c.state !== "active")
+        return err(409, "conflict", "No estaba conectada.");
+      c.state = "closing";
+      later(1500, () => {
+        c.state = "disconnected";
+        c.account = undefined;
+        c.connectedAt = undefined;
+      });
+      return ok({ state: "closing" }, 202);
+    },
+  );
+
+  route("POST", "/devices", "operator", ({ body }) => {
+    const b = (body ?? {}) as { expoToken?: unknown; platform?: unknown };
+    if (
+      typeof b.expoToken !== "string" ||
+      !/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{10,200}\]$/.test(
+        b.expoToken,
+      ) ||
+      !["ios", "android", "web"].includes(b.platform as string)
+    ) {
+      return err(422, "unprocessable", "Token de push inválido.");
+    }
+    const existing = [...devices.values()].find((d) => d.token === b.expoToken);
+    if (existing)
+      return ok(
+        {
+          id: existing.id,
+          platform: existing.platform,
+          createdAt: existing.createdAt,
+        },
+        201,
+      );
+    const d = {
+      id: `d-${++ids}`,
+      platform: b.platform as Device["platform"],
+      createdAt: iso(),
+      token: b.expoToken,
+    };
+    devices.set(d.id, d);
+    return ok({ id: d.id, platform: d.platform, createdAt: d.createdAt }, 201);
+  });
+
+  route("DELETE", "/devices/{id}", "operator", ({ params }) =>
+    devices.delete(params.id as string)
+      ? { status: 204 }
+      : err(404, "not_found", "Ese dispositivo no existe."),
+  );
+
+  route("GET", "/notifications/preferences", "operator", () =>
+    ok({ ...db.prefs }),
+  );
+
+  route("PATCH", "/notifications/preferences", "operator", ({ body }) => {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const keys = Object.keys(b);
+    if (
+      keys.length === 0 ||
+      keys.some((k) => !(k in db.prefs) || typeof b[k] !== "boolean")
+    ) {
+      return err(422, "unprocessable", "Preferencias inválidas.");
+    }
+    Object.assign(db.prefs, b);
+    return ok({ ...db.prefs });
+  });
+
+  // ---- transporte ---------------------------------------------------------
+
+  const SIGNUP_PATHS = /^\/(signup\/|auth\/logout$|auth\/sessions)/;
+
+  function dispatch(
+    method: string,
+    path: string,
+    query: Record<string, string>,
+    body: unknown,
+    auth: string | null,
+  ): Reply {
+    const matches = routes.filter((r) => r.re.test(path));
+    if (matches.length === 0) return err(404, "not_found", "No existe.");
+    const r = matches.find((x) => x.method === method);
+    if (!r) return err(405, "method_not_allowed", "Método no permitido.");
+    const m = r.re.exec(path) as RegExpExecArray;
+    const params: Record<string, string> = {};
+    r.keys.forEach((k, i) => {
+      params[k] = decodeURIComponent(m[i + 1] as string);
+    });
+    let session: MockSession | null = null;
+    if (r.access !== "public") {
+      session = authenticate(auth);
+      if (!session)
+        return err(401, "unauthorized", "Tu sesión terminó. Vuelve a entrar.");
+      if (session.scope === "signup" && !SIGNUP_PATHS.test(path)) {
+        return err(403, "signup_required", "Primero termina tu alta.");
+      }
+    }
+    return r.h({ params, query, body, session });
+  }
+
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  async function fetch(request: Request): Promise<Response> {
+    if (latency) await wait(latency);
+    const [rawPath = "", qs = ""] = request.url
+      .slice(opts.baseUrl.length)
+      .split("?");
+    const text =
+      request.method === "GET" || request.method === "DELETE"
+        ? ""
+        : await request.text();
+    let body: unknown = null;
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return json(err(400, "bad_request", "JSON inválido."));
+      }
+    }
+    return json(
+      dispatch(
+        request.method,
+        rawPath,
+        parseQuery(qs),
+        body,
+        request.headers.get("authorization"),
+      ),
+    );
+  }
+
+  function json(r: Reply): Response {
+    if (r.status === 204) return new Response(null, { status: 204 });
+    return new Response(JSON.stringify(r.body ?? null), {
+      status: r.status,
+      headers: { "content-type": "application/json", ...r.headers },
+    });
+  }
+
+  /** GET /events como flujo text/event-stream simulado. */
+  const sseFetch: SseFetch = async (url, init) => {
+    if (latency) await wait(latency);
+    if (!url.endsWith("/events")) throw new Error("mock: solo /events");
+    const session = authenticate(init.headers.authorization ?? null);
+    if (!session)
+      return { ok: false, status: 401, body: null } satisfies SseResponse;
+    const encoder = new TextEncoder();
+    const queue: Uint8Array[] = [];
+    let wake: (() => void) | null = null;
+    let closed = false;
+    const push = (s: string) => {
+      queue.push(encoder.encode(s));
+      wake?.();
+    };
+    const send = (e: AppEvent) =>
+      push(`id: ${e.id}\nevent: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+    const last = Number(init.headers["last-event-id"] ?? Number.NaN);
+    if (Number.isFinite(last)) {
+      const first = events[0];
+      if (first && last < Number(first.id) - 1)
+        push(`id: ${seq}\nevent: reset\ndata: {}\n\n`);
+      else for (const e of events) if (Number(e.id) > last) send(e);
+    }
+    subscribers.add(send);
+    const close = () => {
+      closed = true;
+      subscribers.delete(send);
+      wake?.();
+    };
+    init.signal.addEventListener("abort", close);
+    const reader: StreamReader = {
+      async read() {
+        while (queue.length === 0 && !closed) {
+          await new Promise<void>((r) => {
+            wake = r;
+          });
+          wake = null;
+        }
+        const value = queue.shift();
+        return value ? { done: false, value } : { done: true };
+      },
+      cancel: close,
+    };
+    return { ok: true, status: 200, body: { getReader: () => reader } };
+  };
+
+  return {
+    fetch,
+    sseFetch,
+    /** Para pruebas: publica un evento como lo haría el backend. */
+    publish,
+    /** Para pruebas: invalida todos los access tokens (como si vencieran). */
+    expireAccessTokens() {
+      access.clear();
+    },
+  };
+}
+
+export type MockServer = ReturnType<typeof createMockServer>;

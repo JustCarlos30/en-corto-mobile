@@ -1,0 +1,80 @@
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { usePush } from "../push";
+import { AuthProvider, useAuth } from "../state/auth";
+import { EventsProvider } from "../state/events";
+import { colors } from "../theme/tokens";
+import { Loading } from "../ui/kit";
+
+const header = {
+  headerStyle: { backgroundColor: colors.bg },
+  headerTintColor: colors.ink,
+  headerShadowVisible: false,
+  headerBackButtonDisplayMode: "minimal" as const,
+  contentStyle: { backgroundColor: colors.bg },
+};
+
+function Routes() {
+  const { status } = useAuth();
+  const operator = status === "operator";
+  usePush(operator);
+
+  if (status === "booting") {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: colors.bg,
+          justifyContent: "center",
+        }}
+      >
+        <Loading label="Abriendo En Corto…" />
+      </View>
+    );
+  }
+
+  return (
+    <EventsProvider enabled={operator}>
+      <Stack screenOptions={{ ...header, headerShown: false }}>
+        <Stack.Protected guard={status === "anonymous"}>
+          <Stack.Screen name="login" />
+        </Stack.Protected>
+        <Stack.Protected guard={status === "signup"}>
+          <Stack.Screen name="alta" />
+        </Stack.Protected>
+        <Stack.Protected guard={operator}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="cobro/[id]"
+            options={{ headerShown: true, title: "Cobro" }}
+          />
+          <Stack.Screen
+            name="paciente/[id]"
+            options={{ headerShown: true, title: "Paciente" }}
+          />
+          <Stack.Screen
+            name="paciente/nuevo"
+            options={{ headerShown: true, title: "Nuevo paciente" }}
+          />
+          <Stack.Screen
+            name="perfil"
+            options={{ headerShown: true, title: "Tu perfil" }}
+          />
+        </Stack.Protected>
+      </Stack>
+    </EventsProvider>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <Routes />
+        <StatusBar style="light" />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
