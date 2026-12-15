@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { call } from "../../api/errors";
 import { useApi } from "../../hooks/useApi";
 import { formatPhone } from "../../lib/format";
+import { useVocab } from "../../state/business";
 import { colors, themed } from "../../theme/tokens";
 import {
   Button,
@@ -20,6 +21,7 @@ import { Text } from "../../ui/Text";
 
 export default function PacienteDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const v = useVocab();
   const patient = useApi(
     () => call(api.GET("/patients/{id}", { params: { path: { id } } })),
     [id],
@@ -35,7 +37,7 @@ export default function PacienteDetalle() {
     return (
       <View style={[ui.page, ui.pad, { paddingTop: 20 }]}>
         <ErrorBox
-          message={patient.error ?? "No encontramos a este paciente."}
+          message={patient.error ?? `No encontramos a este ${v.client}.`}
           onRetry={() => patient.reload()}
         />
       </View>
@@ -82,7 +84,7 @@ export default function PacienteDetalle() {
           }
         />
         <Button
-          label="Mensaje al paciente"
+          label={`Mensaje al ${v.client}`}
           kind="secondary"
           hint="Arma un mensaje que tú apruebas; solo si te escribió en las últimas 24 horas"
           disabled={!p.consent}

@@ -5,8 +5,10 @@ import { api } from "../../api/client";
 import { call, callWithStatus, errorMessage } from "../../api/errors";
 import type { Charge } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
+import { cap } from "../../lib/business";
 import { formatDateTime, formatMoney, maskedPhone } from "../../lib/format";
 import { CHARGE_CLOSED, chargeSettled, pollUntil } from "../../lib/settle";
+import { useVocab } from "../../state/business";
 import { useAppEvents } from "../../state/events";
 import { colors, themed } from "../../theme/tokens";
 import { AgentAvatar } from "../../ui/AgentAvatar";
@@ -34,6 +36,7 @@ const CLOSED: readonly Charge["status"][] = CHARGE_CLOSED;
 
 export default function CobroDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const v = useVocab();
   const charge = useApi(
     () => call(api.GET("/charges/{id}", { params: { path: { id } } })),
     [id],
@@ -155,7 +158,7 @@ export default function CobroDetalle() {
 
       <Card>
         <KV
-          k="Paciente"
+          k={cap(v.client)}
           v={
             c.patient.id ? (
               <Text
