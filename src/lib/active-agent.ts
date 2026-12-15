@@ -3,7 +3,7 @@
 // su agente, lib/agents.ts) y si el banco acaba de confirmar un pago. Nada se
 // inventa: sin nada de eso se ve En Corto, en espera.
 import type { Plan } from "../api/types";
-import { type AgentId, agentById, agentForStep } from "./agents";
+import { type AgentId, agentForStep } from "./agents";
 import { TEAM_ORDER } from "./team";
 
 export type ActiveReason = "escribiendo" | "propone" | "cobro" | "listo";
@@ -64,29 +64,28 @@ export function shouldRotate(list: readonly ActiveAgent[]): boolean {
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+// Lo por aprobar todavía no pasó: se dice en propuesta, nunca en pasado.
 const PROPOSES: Record<AgentId, (n: number) => string> = {
   "en-corto": (n) =>
-    `En Corto armó ${plural(n, "cobro o mensaje", "cobros o mensajes")}`,
-  agenda: (n) =>
-    `La Agenda acomodó ${plural(n, "cambio", "cambios")} en tu día`,
-  recordatorio: (n) =>
-    `El Recordatorio tiene ${plural(n, "recordatorio listo", "recordatorios listos")}`,
-  memoria: (n) => `Memoria quiere guardar ${plural(n, "dato", "datos")}`,
-  quien: (n) => `Quién es quién encontró ${plural(n, "persona", "personas")}`,
-  banco: (n) => `El Banco tiene ${plural(n, "cosa", "cosas")}`,
+    `Propone ${plural(n, "cobro o mensaje", "cobros o mensajes")}`,
+  agenda: (n) => `Propone ${plural(n, "cambio", "cambios")} en tu agenda`,
+  recordatorio: (n) => `Propone ${plural(n, "recordatorio", "recordatorios")}`,
+  memoria: (n) => `Propone guardar ${plural(n, "dato", "datos")}`,
+  quien: (n) => `Propone registrar ${plural(n, "persona", "personas")}`,
+  banco: (n) => `Propone ${plural(n, "cosa", "cosas")}`,
 };
 
 /** La línea, en su voz, debajo del agente al centro. */
 export function agentVoice(a: ActiveAgent): string {
   switch (a.reason) {
     case "escribiendo":
-      return `${agentById(a.id).name} está escribiendo…`;
+      return "Escribiendo…";
     case "cobro":
-      return "El Banco confirmó un pago: ¡Ya cayó!";
+      return "¡Ya cayó! Confirmó un pago";
     case "propone":
-      return `${PROPOSES[a.id](a.pending)} · por aprobar`;
+      return PROPOSES[a.id](a.pending);
     default:
-      return "Tu equipo está listo. Toca para ver su actividad.";
+      return "Tu equipo está listo";
   }
 }
 

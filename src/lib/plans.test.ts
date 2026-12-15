@@ -14,6 +14,7 @@ import {
   selectableSteps,
   sortPending,
   stepBadge,
+  stepParts,
   toggleStep,
 } from "./plans";
 
@@ -209,8 +210,8 @@ describe("etapas visibles", () => {
         now,
       ),
     ).toMatch(/Venció/);
-    expect(planEndedTitle({ status: "done", expiresAt: "" }, now)).toMatch(
-      /Listo/,
+    expect(planEndedTitle({ status: "done", expiresAt: "" }, now)).toBe(
+      "Hecho",
     );
   });
 });
@@ -232,5 +233,29 @@ describe("textos del equipo sin formato de WhatsApp", () => {
     expect(messageText("¡Ya cayó! 💸 Ana pagó *$550*", false)).toBe(
       "¡Ya cayó! Ana pagó $550",
     );
+  });
+});
+
+describe("un paso en dos partes", () => {
+  it("separa lo que hace del detalle y quita el formato de WhatsApp", () => {
+    expect(stepParts("📅 Agendar *Cita Carla* · mar 15 de dic, 14:00")).toEqual(
+      {
+        title: "Agendar Cita Carla",
+        detail: "mar 15 de dic, 14:00",
+      },
+    );
+    expect(stepParts("Recordar su pago")).toEqual({
+      title: "Recordar su pago",
+      detail: "",
+    });
+  });
+
+  it("del mensaje con propuesta quita «Para elegir solo algunos»", () => {
+    expect(
+      messageText(
+        "Propongo agendar a tus 4 clientes.\n\nPara elegir solo algunos: «Aprobar 1,3»",
+        true,
+      ),
+    ).toBe("Propongo agendar a tus 4 clientes.");
   });
 });

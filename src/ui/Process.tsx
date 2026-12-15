@@ -14,7 +14,7 @@ import { type AgentId, agentById } from "../lib/agents";
 import type { StepTone } from "../lib/process";
 import { colors, themed } from "../theme/tokens";
 import { AgentAvatar } from "./AgentAvatar";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 
 const TONE_WORD: Record<StepTone, string> = {
@@ -57,6 +57,22 @@ function Pulse() {
   return <Animated.View style={[s.dot, { opacity: o }]} />;
 }
 
+/** Palomita dibujada (dos trazos), nítida a cualquier tamaño. */
+function Tick({ size, color }: { size: number; color: string }) {
+  return (
+    <View
+      style={{
+        width: size,
+        height: size * 0.55,
+        borderLeftWidth: 2,
+        borderBottomWidth: 2,
+        borderColor: color,
+        transform: [{ rotate: "-45deg" }, { translateY: -size * 0.12 }],
+      }}
+    />
+  );
+}
+
 /** La marca de estado de un paso. */
 export function StateMark({ tone }: { tone: StepTone }) {
   return (
@@ -71,7 +87,7 @@ export function StateMark({ tone }: { tone: StepTone }) {
       accessible
       accessibilityLabel={TONE_WORD[tone]}
     >
-      {tone === "ok" ? <Text style={s.markOkText}>✓</Text> : null}
+      {tone === "ok" ? <Tick size={9} color={colors.accentText} /> : null}
       {tone === "live" ? <Pulse /> : null}
       {tone === "bad" ? <Text style={s.markBadText}>!</Text> : null}
       {tone === "off" ? <View style={s.dash} /> : null}
@@ -114,7 +130,7 @@ export function PickBox({
       {partial ? (
         <View style={s.boxDash} />
       ) : checked ? (
-        <Text style={s.boxMark}>✓</Text>
+        <Tick size={10} color={colors.accentInk} />
       ) : null}
     </Pressable>
   );
@@ -134,7 +150,9 @@ const NOTE_COLOR = (tone: StepTone | undefined) =>
  */
 export function ProcessRow({
   agent,
+  icon,
   text,
+  detail,
   note,
   tone,
   right,
@@ -142,7 +160,11 @@ export function ProcessRow({
   children,
 }: {
   agent?: AgentId;
+  /** Ícono del tipo de paso para un renglón hijo (en lugar del punto). */
+  icon?: IconName;
   text: ReactNode;
+  /** Segundo renglón, más tenue (la fecha, el importe). */
+  detail?: string | null;
   note?: string | null;
   tone?: StepTone;
   right?: ReactNode;
@@ -153,12 +175,19 @@ export function ProcessRow({
   return (
     <View style={s.row}>
       <View style={s.railCol}>
-        {agent ? <AgentAvatar id={agent} size={26} /> : <View style={s.node} />}
+        {agent ? (
+          <AgentAvatar id={agent} size={26} />
+        ) : icon ? (
+          <Icon name={icon} size={16} color={colors.ink3} style={s.kind} />
+        ) : (
+          <View style={s.node} />
+        )}
         {last ? null : <View style={s.rail} />}
       </View>
       <View style={[s.body, !last && s.bodyGap]}>
         {agent ? <Text style={s.who}>{agentById(agent).name}</Text> : null}
         {typeof text === "string" ? <Text style={s.text}>{text}</Text> : text}
+        {detail ? <Text style={s.detail}>{detail}</Text> : null}
         {note ? (
           <Text style={[s.note, { color: NOTE_COLOR(tone) }]}>{note}</Text>
         ) : null}
@@ -265,6 +294,8 @@ const s = themed(() =>
       marginBottom: 1,
     },
     text: { color: colors.ink, fontSize: 15, lineHeight: 21, flexShrink: 1 },
+    detail: { color: colors.ink3, fontSize: 13, lineHeight: 18, marginTop: 1 },
+    kind: { marginTop: 3 },
     note: { fontSize: 13, lineHeight: 18, marginTop: 2 },
     fold: { flexDirection: "row", alignItems: "center", gap: 6 },
     chevOpen: { transform: [{ rotate: "90deg" }] },
@@ -279,8 +310,8 @@ const s = themed(() =>
       justifyContent: "center",
       marginTop: 2,
     },
-    markOk: { backgroundColor: colors.accent, borderColor: colors.accent },
-    markOkText: { color: colors.accentInk, fontWeight: "800", fontSize: 13 },
+    // Hecho: aro y palomita en lima, sin relleno (el relleno es de las casillas).
+    markOk: { borderColor: colors.accentText },
     markLive: { borderColor: colors.accentText },
     markBad: { borderColor: colors.danger },
     markBadText: { color: colors.danger, fontWeight: "800", fontSize: 13 },
@@ -293,9 +324,9 @@ const s = themed(() =>
       backgroundColor: colors.accentText,
     },
     box: {
-      width: 24,
-      height: 24,
-      borderRadius: 6,
+      width: 22,
+      height: 22,
+      borderRadius: 7,
       borderWidth: 1.5,
       borderColor: colors.ink3,
       alignItems: "center",
@@ -304,7 +335,6 @@ const s = themed(() =>
     },
     boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
     boxDisabled: { opacity: 0.35 },
-    boxMark: { color: colors.accentInk, fontWeight: "800", fontSize: 15 },
     boxDash: { width: 10, height: 2, backgroundColor: colors.accentInk },
     working: {
       flexDirection: "row",

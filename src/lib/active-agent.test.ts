@@ -42,7 +42,7 @@ describe("el agente al centro", () => {
     expect(shouldRotate(list)).toBe(true);
     expect(othersHint(list)).toBe("+1");
     expect(agentVoice(list[1] as (typeof list)[number])).toBe(
-      "El Recordatorio tiene 2 recordatorios listos · por aprobar",
+      "Propone 2 recordatorios",
     );
   });
 
@@ -54,9 +54,7 @@ describe("el agente al centro", () => {
     });
     expect(list[0]).toMatchObject({ id: "en-corto", reason: "escribiendo" });
     expect(shouldRotate(list)).toBe(false);
-    expect(agentVoice(list[0] as (typeof list)[number])).toBe(
-      "En Corto está escribiendo…",
-    );
+    expect(agentVoice(list[0] as (typeof list)[number])).toBe("Escribiendo…");
   });
 
   it("cuando cae un pago, El Banco pasa al frente", () => {

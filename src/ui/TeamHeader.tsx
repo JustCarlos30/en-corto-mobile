@@ -12,7 +12,7 @@ import {
   shouldRotate,
 } from "../lib/active-agent";
 import { agentById } from "../lib/agents";
-import { colors, radius, themed } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { MenuButton } from "./AppDrawer";
 import { LiveAgent } from "./LiveAgent";
 import { NATIVE_DRIVER, useReducedMotion } from "./motion";
@@ -84,55 +84,36 @@ export function TeamHeader({
         accessibilityHint="Abre la actividad de tu equipo"
         style={({ pressed }) => [s.center, pressed && s.pressed]}
       >
-        <View style={s.stage}>
-          <Animated.View
-            style={{
-              opacity: fade,
-              transform: [
-                {
-                  scale: fade.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.7, 1],
-                  }),
-                },
-              ],
-            }}
-          >
-            <View style={[s.halo, working && s.haloOn]}>
-              <LiveAgent
-                key={current.id}
-                id={current.id}
-                size={42}
-                motion={working ? "working" : "idle"}
-                hop={hop}
-                paused={!focused}
-                mood={current.reason === "cobro" ? "yacayo" : undefined}
-                background={working ? colors.accentSoft : colors.surface}
-              />
-            </View>
-          </Animated.View>
-          {current.pending > 0 ? (
-            <View style={s.count}>
-              <Text style={s.countText}>{current.pending}</Text>
-            </View>
-          ) : null}
-          {hint ? (
-            <View style={s.more}>
-              <Text style={s.moreText}>{hint}</Text>
-            </View>
-          ) : null}
-        </View>
-        <Animated.View style={{ opacity: fade }}>
+        <Animated.View style={[s.face, { opacity: fade }]}>
+          <LiveAgent
+            key={current.id}
+            id={current.id}
+            size={30}
+            motion={working ? "working" : "idle"}
+            hop={hop}
+            paused={!focused}
+            mood={current.reason === "cobro" ? "yacayo" : undefined}
+            background={colors.bg}
+          />
+        </Animated.View>
+        <Animated.View style={[s.words, { opacity: fade }]}>
+          <Text style={s.name} numberOfLines={1}>
+            {name}
+          </Text>
           <Text
-            style={[s.line, working && s.lineBusy]}
+            style={s.line}
             numberOfLines={1}
             accessibilityLiveRegion="polite"
           >
             {line}
           </Text>
         </Animated.View>
+        {current.pending > 0 ? (
+          <View style={s.count}>
+            <Text style={s.countText}>{current.pending}</Text>
+          </View>
+        ) : null}
       </Pressable>
-      <View style={s.side} />
     </View>
   );
 }
@@ -148,59 +129,30 @@ const s = themed(() =>
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
-    side: { width: 44 },
     center: {
       flex: 1,
+      flexDirection: "row",
       alignItems: "center",
-      gap: 2,
-      borderRadius: radius.surface,
-      paddingVertical: 2,
-      minHeight: 44,
+      gap: 10,
+      minHeight: 48,
+      paddingHorizontal: 6,
+      borderRadius: 12,
     },
     pressed: { backgroundColor: colors.surface },
-    stage: { alignItems: "center", justifyContent: "center" },
-    halo: {
-      padding: 6,
-      borderRadius: radius.pill,
-      borderWidth: 2,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
-    },
-    haloOn: {
-      borderColor: colors.accentText,
-      backgroundColor: colors.accentSoft,
-    },
+    face: { width: 32, alignItems: "center" },
+    words: { flex: 1, minWidth: 0 },
+    name: { color: colors.ink, fontSize: 15, fontWeight: "700" },
+    line: { color: colors.ink3, fontSize: 13 },
+    // Lo por aprobar: una cuenta discreta a la derecha.
     count: {
-      position: "absolute",
-      top: -4,
-      right: -10,
-      minWidth: 20,
-      height: 20,
-      borderRadius: 10,
-      paddingHorizontal: 5,
+      minWidth: 24,
+      height: 24,
+      borderRadius: 12,
+      paddingHorizontal: 8,
       backgroundColor: colors.accent,
       alignItems: "center",
       justifyContent: "center",
     },
-    countText: { color: colors.accentInk, fontSize: 11, fontWeight: "700" },
-    more: {
-      position: "absolute",
-      bottom: -2,
-      right: -16,
-      borderRadius: 9,
-      paddingHorizontal: 5,
-      paddingVertical: 1,
-      backgroundColor: colors.surface2,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
-    moreText: { color: colors.ink2, fontSize: 10, fontWeight: "700" },
-    line: {
-      color: colors.ink3,
-      fontSize: 13,
-      textAlign: "center",
-      paddingHorizontal: 4,
-    },
-    lineBusy: { color: colors.accentText, fontWeight: "600" },
+    countText: { color: colors.accentInk, fontSize: 12, fontWeight: "700" },
   }),
 );

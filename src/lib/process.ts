@@ -121,3 +121,16 @@ export function groupNote(notes: readonly string[]): string {
     )
     .join(" · ");
 }
+
+/** El ícono de cada tipo de paso (nombres de ui/Icon). */
+export const STEP_ICON = {
+  charge: "cobros",
+  chargeNew: "cobros",
+  remind: "avisos",
+  move: "agenda",
+  event: "agenda",
+  attendance: "aprobar",
+  patient: "pacientes",
+  remember: "memoria",
+  message: "whatsapp",
+} as const satisfies Record<PlanStep["kind"], string>;
