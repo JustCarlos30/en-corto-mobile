@@ -9,11 +9,10 @@ MARK=assets/brand/mark.svg
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-# La marca a un tamaño dado, centrada (con el ajuste óptico de la composición).
+# La marca a un tamaño dado, centrada.
 mark() { # tamaño lienzo, ancho de la marca, salida
   rsvg-convert -w "$2" -h "$2" "$MARK" -o "$TMP/m.png"
-  magick -size "$1x$1" xc:none "$TMP/m.png" -gravity center \
-    -geometry "+$(( -17 * $2 / 1024 ))+$(( -33 * $2 / 1024 ))" -composite "$3"
+  magick -size "$1x$1" xc:none "$TMP/m.png" -gravity center -composite "$3"
 }
 
 # iOS / genérico: marca sobre fondo oscuro, sin transparencia.

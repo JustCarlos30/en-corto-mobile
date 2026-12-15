@@ -11,7 +11,6 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -62,6 +61,7 @@ import { localStore } from "../state/local";
 import { onboarding } from "../state/onboarding";
 import { colors, radius, themed } from "../theme/tokens";
 import { Icon } from "../ui/Icon";
+import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
 import { LiveAgent } from "../ui/LiveAgent";
 import { NATIVE_DRIVER, useReducedMotion } from "../ui/motion";
@@ -431,10 +431,7 @@ export default function Alta() {
         <Animated.View style={[s.fill, { width: bar }]} />
       </View>
 
-      <KeyboardAvoidingView
-        style={ui.grow}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardScreen style={ui.grow}>
         <ScrollView
           contentContainerStyle={s.body}
           keyboardShouldPersistTaps="handled"
@@ -667,7 +664,7 @@ export default function Alta() {
             </Animated.View>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardScreen>
 
       <ExitDialog
         visible={confirmExit}

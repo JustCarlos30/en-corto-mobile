@@ -66,7 +66,7 @@ export default function Feed() {
         data={items}
         keyExtractor={(i) => i.id}
         renderItem={({ item }) => <FeedRow item={item} now={new Date(now)} />}
-        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        ItemSeparatorComponent={undefined}
         ListHeaderComponent={header}
         ListEmptyComponent={
           data.loading ? (

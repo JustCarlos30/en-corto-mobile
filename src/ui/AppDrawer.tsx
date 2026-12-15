@@ -91,7 +91,7 @@ function Row({
       <Icon
         name={icon}
         size={20}
-        color={soon ? colors.ink3 : active ? colors.accentText : colors.ink2}
+        color={soon ? colors.ink3 : active ? colors.ink : colors.ink3}
       />
       <Text style={[s.label, soon && s.soon, active && s.labelOn]}>
         {label}
@@ -204,7 +204,7 @@ export function AppDrawer() {
       >
         <View style={s.head}>
           <View style={s.brand}>
-            <AgentAvatar id="en-corto" size={32} />
+            <AgentAvatar id="en-corto" size={26} background={colors.bg} />
             <Text style={s.brandText}>En Corto</Text>
           </View>
           <Pressable
@@ -219,7 +219,7 @@ export function AppDrawer() {
         <ScrollView contentContainerStyle={s.list}>
           <Row
             icon="chat"
-            label="Chat con tu equipo"
+            label="Chat"
             active={path === "/chat" || path === "/"}
             onPress={() => {
               closeDrawer();
@@ -258,9 +258,6 @@ export function AppDrawer() {
               onPress={exit}
             />
           </View>
-          <Text style={s.foot}>
-            Nada que mueva dinero o le escriba a tus {v.clients} pasa sin tu sí.
-          </Text>
         </ScrollView>
       </Animated.View>
     </View>
@@ -294,8 +291,6 @@ const s = themed(() =>
       backgroundColor: colors.bg,
       borderRightWidth: 1,
       borderRightColor: colors.line,
-      borderTopRightRadius: radius.surface,
-      borderBottomRightRadius: radius.surface,
     },
     head: {
       flexDirection: "row",
@@ -306,39 +301,27 @@ const s = themed(() =>
       paddingBottom: 6,
     },
     brand: { flexDirection: "row", alignItems: "center", gap: 10 },
-    brandText: {
-      color: colors.ink,
-      fontSize: 20,
-      fontWeight: "800",
-      letterSpacing: -0.4,
-    },
+    brandText: { color: colors.ink, fontSize: 17, fontWeight: "700" },
     list: { paddingHorizontal: 10, paddingBottom: 24 },
-    section: {
-      marginTop: 10,
-      paddingTop: 8,
-      borderTopWidth: 1,
-      borderTopColor: colors.line,
-    },
+    // Secciones separadas por aire, sin líneas ni mayúsculas.
+    section: { marginTop: 18 },
     sectionTitle: {
       color: colors.ink3,
-      fontSize: 12,
-      fontWeight: "700",
-      letterSpacing: 0.6,
-      textTransform: "uppercase",
+      fontSize: 13,
       paddingHorizontal: 12,
-      paddingVertical: 6,
+      paddingBottom: 4,
     },
     row: {
       flexDirection: "row",
       alignItems: "center",
       gap: 14,
-      minHeight: 46,
+      minHeight: 44,
       paddingHorizontal: 12,
-      borderRadius: 12,
+      borderRadius: 10,
     },
-    rowOn: { backgroundColor: colors.accentSoft },
-    label: { flex: 1, color: colors.ink, fontSize: 16, fontWeight: "500" },
-    labelOn: { fontWeight: "700" },
+    rowOn: { backgroundColor: colors.surface },
+    label: { flex: 1, color: colors.ink2, fontSize: 16 },
+    labelOn: { color: colors.ink, fontWeight: "600" },
     soon: { color: colors.ink3 },
     tag: {
       color: colors.ink3,
@@ -362,12 +345,5 @@ const s = themed(() =>
       overflow: "hidden",
     },
     error: { color: colors.danger, fontSize: 13, paddingHorizontal: 12 },
-    foot: {
-      color: colors.ink3,
-      fontSize: 12,
-      lineHeight: 17,
-      paddingHorizontal: 12,
-      marginTop: 14,
-    },
   }),
 );

@@ -14,7 +14,6 @@ import {
   Animated,
   Easing,
   FlatList,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -37,6 +36,7 @@ import {
 } from "../../lib/chat-order";
 import { type ChatShortcut, chatShortcuts } from "../../lib/chat-shortcuts";
 import { formatDateTime } from "../../lib/format";
+import { messageText } from "../../lib/plans";
 import {
   REACTIONS,
   type Reaction,
@@ -52,6 +52,7 @@ import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
 import { Dictate } from "../../ui/Dictate";
 import { Icon } from "../../ui/Icon";
+import { KeyboardScreen } from "../../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../../ui/kit";
 import { LiveAgent } from "../../ui/LiveAgent";
 import { NATIVE_DRIVER, useReducedMotion } from "../../ui/motion";
@@ -154,7 +155,9 @@ function Bubble({
         onAccessibilityAction={onLongPress}
       >
         {own ? null : <AgentTag id="en-corto" background={colors.surface} />}
-        <Text style={[s.text, own && s.textOut]}>{m.text}</Text>
+        <Text style={[s.text, own && s.textOut]}>
+          {own ? m.text : messageText(m.text, !!m.planId)}
+        </Text>
         <Text style={[s.meta, own && s.metaOut]}>{meta}</Text>
       </Pressable>
 
@@ -554,11 +557,7 @@ export default function Chat() {
   });
 
   return (
-    <KeyboardAvoidingView
-      style={ui.page}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={90}
-    >
+    <KeyboardScreen style={ui.page}>
       <TeamHeader agents={agents} hop={hop} />
       {loading ? (
         <Loading />
@@ -667,7 +666,7 @@ export default function Chat() {
           <Icon name="enviar" size={22} color={colors.accentInk} />
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 
@@ -684,18 +683,17 @@ const s = themed(() =>
       gap: 4,
     },
     // Burbujas de la marca: la operadora en lima, el equipo en superficie.
-    out: { alignSelf: "flex-end", backgroundColor: colors.accent },
+    // Burbujas sobrias: el lima queda para la acción y para «¡Ya cayó!».
+    out: { alignSelf: "flex-end", backgroundColor: colors.surface2 },
     outFailed: { opacity: 0.75 },
     in: {
       alignSelf: "flex-start",
       backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
     },
     text: { color: colors.ink, fontSize: 16, lineHeight: 22 },
-    textOut: { color: colors.accentInk },
-    meta: { color: colors.ink2, fontSize: 12, alignSelf: "flex-end" },
-    metaOut: { color: colors.accentInk, opacity: 0.7 },
+    textOut: { color: colors.ink },
+    meta: { color: colors.ink3, fontSize: 12, alignSelf: "flex-end" },
+    metaOut: { color: colors.ink3 },
     reactions: { flexDirection: "row", gap: 6, marginTop: -12 },
     reactionsOut: { alignSelf: "flex-end", marginRight: 8 },
     reactionsIn: { alignSelf: "flex-start", marginLeft: 8 },

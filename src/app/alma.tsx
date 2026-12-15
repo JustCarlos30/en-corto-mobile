@@ -2,14 +2,7 @@
 // Cambia el estilo de lo que se redacta; NO cambia lo que ella aprueba, los
 // mensajes fijos de WhatsApp (recordatorio y cobro) ni cómo se confirma un pago.
 import { useEffect, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { call, errorMessage } from "../api/errors";
 import { isSoulUnavailable, SOUL_LIMITS, type SoulInput } from "../api/soul";
@@ -25,6 +18,7 @@ import {
   voiceHint,
 } from "../lib/soul";
 import { colors, radius, themed } from "../theme/tokens";
+import { KeyboardScreen } from "../ui/KeyboardScreen";
 import {
   Button,
   Card,
@@ -130,10 +124,7 @@ export default function Alma() {
         : "Guardar";
 
   return (
-    <KeyboardAvoidingView
-      style={ui.page}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardScreen style={ui.page}>
       <ScrollView
         contentContainerStyle={ui.pad}
         keyboardShouldPersistTaps="handled"
@@ -254,7 +245,7 @@ export default function Alma() {
           </Text>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

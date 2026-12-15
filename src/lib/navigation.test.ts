@@ -65,9 +65,8 @@ describe("navegación", () => {
       expect(hrefs).toContain(h);
   });
 
-  it("«Creación de contenido» se ve como próximamente y es lo único sin ruta", () => {
-    const soon = items.filter((i) => !i.href);
-    expect(soon.map((i) => i.label)).toEqual(["Creación de contenido"]);
+  it("todo lo del menú abre algo: no hay «próximamente»", () => {
+    expect(items.filter((i) => !i.href)).toEqual([]);
   });
 
   it("dice «Por aprobar» y «Actividad del equipo», no «Planes»", () => {

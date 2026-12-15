@@ -126,11 +126,6 @@ export function drawerMenu(
           help: "Voz, trato y reglas con las que te habla.",
           icon: "alma",
         },
-        {
-          label: "Creación de contenido",
-          help: "Próximamente.",
-          icon: "contenido",
-        },
       ],
     },
     {

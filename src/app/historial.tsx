@@ -25,6 +25,7 @@ import {
 import { type AgentId, agentById } from "../lib/agents";
 import { addDays } from "../lib/finance";
 import { formatDateTime, mxDay, relativeAgo } from "../lib/format";
+import type { StepTone } from "../lib/process";
 import {
   doneByAgent,
   type HistoryEntry,
@@ -35,8 +36,9 @@ import {
 import { useTeamLive } from "../state/team-live";
 import { colors, radius, themed } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
-import { Card, Chip, Empty, ErrorBox, Loading, Title, ui } from "../ui/kit";
+import { Empty, ErrorBox, Loading, Title, ui } from "../ui/kit";
 import { LiveAgent } from "../ui/LiveAgent";
+import { ProcessRow } from "../ui/Process";
 import { Text } from "../ui/Text";
 
 const LIVE_TONE: Record<LiveState, "ok" | "wait" | "bad" | "off"> = {
@@ -72,19 +74,29 @@ function LiveRow({ item, paused }: { item: LiveItem; paused: boolean }) {
       <View style={ui.grow}>
         <Text style={s.agent}>{name}</Text>
         <Text style={s.taskText}>{item.text}</Text>
+        <Text
+          style={[s.liveNote, LIVE_TONE[item.state] === "bad" && s.liveBad]}
+        >
+          {LIVE_LABEL[item.state]}
+        </Text>
       </View>
-      <Chip label={LIVE_LABEL[item.state]} tone={LIVE_TONE[item.state]} />
     </Pressable>
   );
 }
 
-const TONE: Record<HistoryStatus, "ok" | "wait" | "bad" | "off"> = {
+const MARK: Record<HistoryStatus, StepTone> = {
   done: "ok",
   pending: "wait",
   rejected: "off",
   failed: "bad",
   off: "off",
 };
+
+/** «Hecho» ya lo dice la marca; lo demás («Mandado, esperando al banco») sí se escribe. */
+function taskNote(t: HistoryEntry["tasks"][number]): string | null {
+  if (t.result && t.result !== t.text) return t.result;
+  return t.label === "Hecho" || t.label === "Confirmado" ? null : t.label;
+}
 
 function Entry({ e, now }: { e: HistoryEntry; now: Date }) {
   const open = () => {
@@ -93,31 +105,31 @@ function Entry({ e, now }: { e: HistoryEntry; now: Date }) {
       router.push({ pathname: "/planes", params: { plan: e.planId } });
   };
   return (
-    <Card
+    <Pressable
       onPress={open}
-      label={`${e.title}, ${formatDateTime(e.at)}`}
-      style={s.entry}
+      accessibilityRole="button"
+      accessibilityLabel={`${e.title}, ${formatDateTime(e.at)}`}
+      style={({ pressed }) => [s.entry, pressed && s.entryPressed]}
     >
       <View style={s.entryHead}>
         <Text style={s.entryTitle}>{e.title}</Text>
         <Text style={s.when}>{relativeAgo(e.at, now)}</Text>
       </View>
-      {e.tasks.map((t) => (
-        <View key={t.key} style={s.task}>
-          <AgentAvatar id={t.agent} size={30} />
-          <View style={ui.grow}>
-            <Text style={s.agent}>{agentById(t.agent).name}</Text>
-            <Text style={s.taskText}>{t.text}</Text>
-            {t.result && t.result !== t.text ? (
-              <Text style={s.result}>{t.result}</Text>
-            ) : null}
-            <View style={s.chip}>
-              <Chip label={t.label} tone={TONE[t.status]} />
-            </View>
-          </View>
-        </View>
-      ))}
-    </Card>
+      {e.tasks.map((t, i) => {
+        const waiting = /^(Mandado|Programado)/.test(t.label);
+        const tone: StepTone = waiting ? "live" : MARK[t.status];
+        return (
+          <ProcessRow
+            key={t.key}
+            agent={t.agent}
+            text={t.text}
+            note={taskNote(t)}
+            tone={tone}
+            last={i === e.tasks.length - 1}
+          />
+        );
+      })}
+    </Pressable>
   );
 }
 
@@ -187,10 +199,8 @@ export default function Historial() {
               accessibilityLabel={`${name}: ${n} hechas. ${on ? "Quitar filtro" : "Ver solo lo suyo"}`}
               style={[s.member, on && s.memberOn]}
             >
-              <AgentAvatar id={id} size={40} />
-              <Text style={s.memberName} numberOfLines={2}>
-                {name}
-              </Text>
+              <AgentAvatar id={id} size={22} background={colors.bg} />
+              <Text style={[s.memberName, on && s.memberNameOn]}>{name}</Text>
               <Text style={s.memberCount}>{n}</Text>
             </Pressable>
           );
@@ -210,7 +220,6 @@ export default function Historial() {
         data={shown}
         keyExtractor={(e) => e.key}
         renderItem={({ item }) => <Entry e={item} now={new Date(now)} />}
-        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         ListHeaderComponent={header}
         ListEmptyComponent={
           data.loading ? (
@@ -264,7 +273,7 @@ const s = themed(() =>
     },
     live: {
       flexDirection: "row",
-      alignItems: "center",
+      alignItems: "flex-start",
       gap: 12,
       minHeight: 64,
       paddingVertical: 10,
@@ -272,52 +281,54 @@ const s = themed(() =>
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
+    liveNote: { color: colors.accentText, fontSize: 13, marginTop: 2 },
+    liveBad: { color: colors.danger },
     livePressed: { backgroundColor: colors.surface2 },
     calm: { color: colors.ink3, fontSize: 14, lineHeight: 20 },
-    team: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      marginBottom: 16,
-    },
+    // Filtro por agente: pastillas del mismo alto, cara chica, nombre y cuenta.
+    team: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
     member: {
-      width: "31%",
-      flexGrow: 1,
-      minHeight: 96,
+      flexDirection: "row",
       alignItems: "center",
-      gap: 4,
-      paddingVertical: 10,
-      paddingHorizontal: 4,
-      borderRadius: radius.surface,
+      gap: 8,
+      minHeight: 40,
+      paddingHorizontal: 12,
+      borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: colors.line,
-      backgroundColor: colors.surface,
     },
-    memberOn: {
-      borderColor: colors.accentText,
-      backgroundColor: colors.accentSoft,
+    memberOn: { borderColor: colors.ink2, backgroundColor: colors.surface },
+    memberName: { color: colors.ink2, fontSize: 14 },
+    memberNameOn: { color: colors.ink },
+    memberCount: {
+      color: colors.ink3,
+      fontSize: 13,
+      fontVariant: ["tabular-nums"],
     },
-    memberName: {
-      color: colors.ink,
-      fontSize: 12,
-      fontWeight: "600",
-      textAlign: "center",
-    },
-    memberCount: { color: colors.ink3, fontSize: 12 },
     filtering: { color: colors.ink2, fontSize: 13, marginBottom: 12 },
-    entry: { gap: 10 },
+    // Cada plan es un bloque sobre el fondo, separado por una línea.
+    entry: {
+      paddingVertical: 16,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+    },
+    entryPressed: { backgroundColor: colors.surface },
     entryHead: {
       flexDirection: "row",
       justifyContent: "space-between",
+      alignItems: "baseline",
       gap: 8,
+      marginBottom: 12,
     },
-    entryTitle: { color: colors.ink, fontSize: 15, fontWeight: "700", flex: 1 },
+    entryTitle: {
+      color: colors.ink2,
+      fontSize: 13,
+      fontWeight: "600",
+      flex: 1,
+    },
     when: { color: colors.ink3, fontSize: 12 },
-    task: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
     agent: { color: colors.ink3, fontSize: 12, fontWeight: "600" },
     taskText: { color: colors.ink, fontSize: 15, lineHeight: 21 },
-    result: { color: colors.ink2, fontSize: 13, lineHeight: 18 },
-    chip: { marginTop: 4 },
     foot: {
       color: colors.ink3,
       fontSize: 13,

@@ -30,6 +30,7 @@ function PatientRow({ p }: { p: Patient }) {
     <Card
       onPress={() => router.push(`/paciente/${p.id}`)}
       label={`${p.alias}, teléfono que termina en ${p.phone.slice(-4)}`}
+      style={s.patient}
     >
       <View style={ui.row}>
         <View style={ui.grow}>
@@ -93,7 +94,7 @@ export default function Pacientes() {
         data={list.items}
         keyExtractor={(p) => p.id}
         renderItem={({ item }) => <PatientRow p={item} />}
-        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        ItemSeparatorComponent={undefined}
         ListHeaderComponent={header}
         ListEmptyComponent={
           list.loading ? (
@@ -138,6 +139,14 @@ export default function Pacientes() {
 
 const s = themed(() =>
   StyleSheet.create({
+    patient: {
+      backgroundColor: "transparent",
+      borderWidth: 0,
+      borderBottomWidth: 1,
+      borderRadius: 0,
+      paddingHorizontal: 4,
+      paddingVertical: 14,
+    },
     head: {
       flexDirection: "row",
       alignItems: "center",
