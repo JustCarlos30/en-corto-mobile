@@ -15,9 +15,12 @@ const json = async <T>(r: Response) => (await r.json()) as T;
 
 async function signIn(server: Server, phone = "5512345678") {
   const login = await server.fetch(
-    new Request(`${BASE}/auth/otp/verify`, {
+    new Request(`${BASE}/auth/google/exchange`, {
       method: "POST",
-      body: JSON.stringify({ phone, code: "123456" }),
+      body: JSON.stringify({
+        code: server.googleCode(phone),
+        verifier: "V".repeat(43),
+      }),
     }),
   );
   const { accessToken } = (await login.json()) as { accessToken: string };

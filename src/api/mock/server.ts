@@ -17,6 +17,7 @@ import {
   formatTime,
   mxDay,
 } from "../../lib/format";
+import type { GoogleLoginError } from "../../lib/google-login";
 import { pushEnabled } from "../../lib/notifications";
 import { previewMessage, validateSoul } from "../../lib/soul";
 import { SOUL_DEFAULTS, SOUL_LIMITS, type Soul } from "../soul";
@@ -39,7 +40,6 @@ import type {
   TokenPair,
 } from "../types";
 import {
-  DEMO_CODE,
   type DemoProfile,
   demoProfile,
   LUIS_PENDIENTE,
@@ -249,6 +249,13 @@ export function createMockServer(opts: MockOptions) {
   };
   const accounts = new Map<string, Account>();
   const sessions = new Map<string, MockSession>();
+  /** Códigos de un solo uso de «Entrar con Google» → teléfono de la cuenta demo. */
+  const googleCodes = new Map<string, string>();
+  function mintGoogleCode(phone = "5512345678"): string {
+    const code = token();
+    googleCodes.set(code, phone);
+    return code;
+  }
   const access = new Map<string, { sessionId: string; expiresAt: number }>();
   const refresh = new Map<
     string,
@@ -1142,42 +1149,40 @@ export function createMockServer(opts: MockOptions) {
     routes.push({ method, re, keys, access: accessLevel, h });
   }
 
-  route("POST", "/auth/otp", "public", ({ body }) => {
-    const phone = (body as { phone?: unknown })?.phone;
-    if (typeof phone !== "string" || !/^\d{10}$/.test(phone)) {
-      return err(400, "bad_request", "Escribe tu teléfono a 10 dígitos.");
-    }
-    return ok(
-      {
-        expiresAt: new Date(now() + 5 * 60_000).toISOString(),
-        resendAfterSeconds: 60,
-        testCode: DEMO_CODE,
-      },
-      202,
-    );
-  });
+  // En producción el código por WhatsApp ya no abre nada (D19).
+  const otpDisabled = (): Reply =>
+    err(410, "otp_disabled", "Entra con Google.");
+  route("POST", "/auth/otp", "public", otpDisabled);
+  route("POST", "/auth/otp/verify", "public", otpDisabled);
 
-  route("POST", "/auth/otp/verify", "public", ({ body }) => {
+  route("POST", "/auth/google/exchange", "public", ({ body }) => {
     const b = (body ?? {}) as {
-      phone?: string;
-      code?: string;
-      deviceLabel?: string;
+      code?: unknown;
+      verifier?: unknown;
+      deviceLabel?: unknown;
     };
+    const label = typeof b.deviceLabel === "string" ? b.deviceLabel : "";
     if (
-      typeof b.phone !== "string" ||
-      !/^\d{10}$/.test(b.phone) ||
-      !/^\d{6}$/.test(b.code ?? "")
+      typeof b.code !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(b.code) ||
+      typeof b.verifier !== "string" ||
+      !/^[A-Za-z0-9._~-]{43,128}$/.test(b.verifier) ||
+      label.length > 60
     ) {
-      return err(400, "bad_request", "Revisa el teléfono y el código.");
+      return err(400, "bad_request", "Revisa el código y el verificador.");
     }
-    if (b.code !== DEMO_CODE)
-      return err(401, "unauthorized", "El código no es correcto o ya venció.");
-    const a = account(b.phone);
+    // Un código sirve una vez (como en el servidor real); el verificador solo
+    // se valida de forma, no contra el challenge.
+    const phone = googleCodes.get(b.code);
+    googleCodes.delete(b.code);
+    if (!phone)
+      return err(401, "unauthorized", "El código no es válido o ya se usó.");
+    const a = account(phone);
     const s: MockSession = {
       id: `s-${++ids}`,
-      phone: b.phone,
+      phone,
       scope: a.active ? "operator" : "signup",
-      ...(b.deviceLabel ? { label: b.deviceLabel } : {}),
+      ...(label ? { label } : {}),
       createdAt: iso(),
       lastUsedAt: iso(),
       revoked: false,
@@ -1189,7 +1194,7 @@ export function createMockServer(opts: MockOptions) {
     ) {
       sessions.set("s-ipad", {
         id: "s-ipad",
-        phone: b.phone,
+        phone,
         scope: "operator",
         label: "iPad del consultorio",
         createdAt: new Date(now() - 9 * 86_400_000).toISOString(),
@@ -2167,6 +2172,21 @@ export function createMockServer(opts: MockOptions) {
       req.status = "returned";
       req.returnedAt = now();
       return `${base}conexion=autorizado&${common}&state=${req.state}&ticket=${req.ticket}`;
+    },
+    /**
+     * Demo y pruebas: el código de un solo uso que dejaría Google. Un teléfono
+     * que termina en 0000 es una cuenta nueva (alcance `signup`).
+     */
+    googleCode: mintGoogleCode,
+    /** Demo y pruebas: la URL `encorto://login?…` con que vuelve el navegador. */
+    googleReturn(result: "operator" | "signup" | GoogleLoginError): string {
+      if (result === "operator" || result === "signup") {
+        const code = mintGoogleCode(
+          result === "signup" ? "5500000000" : "5512345678",
+        );
+        return `encorto://login?code=${code}`;
+      }
+      return `encorto://login?error=${result}`;
     },
     /** Demo y pruebas: cualquier ruta responde 503 `unavailable` con Retry-After. */
     setUnavailable(value: boolean) {

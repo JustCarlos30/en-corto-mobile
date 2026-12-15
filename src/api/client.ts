@@ -45,6 +45,8 @@ export const mockControls = mock
   ? {
       /** `url` de connect + resultado elegido → la URL de vuelta `encorto://conexion?…`. */
       authorize: mock.authorize,
+      /** `encorto://login?…` con que vuelve «Entrar con Google» en la demo. */
+      googleReturn: mock.googleReturn,
       setUnavailable: mock.setUnavailable,
     }
   : null;

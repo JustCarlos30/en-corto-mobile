@@ -10,9 +10,12 @@ const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
 async function signIn(server: ReturnType<typeof fresh>, phone: string) {
   const login = await server.fetch(
-    new Request(`${BASE}/auth/otp/verify`, {
+    new Request(`${BASE}/auth/google/exchange`, {
       method: "POST",
-      body: JSON.stringify({ phone, code: "123456" }),
+      body: JSON.stringify({
+        code: server.googleCode(phone),
+        verifier: "V".repeat(43),
+      }),
     }),
   );
   const { accessToken } = (await login.json()) as { accessToken: string };

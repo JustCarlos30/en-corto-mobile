@@ -12,3 +12,8 @@ export const API_URL = (url ?? "http://localhost:3000").replace(/\/+$/, "");
 export const API_BASE = API_MOCK
   ? "https://demo.en-corto.invalid/v1"
   : `${API_URL}/v1`;
+
+/** Origen de la API: `/login/start` vive en la raíz, no bajo /v1. */
+export const API_ORIGIN = API_MOCK
+  ? "https://demo.en-corto.invalid"
+  : new URL(API_URL).origin;
