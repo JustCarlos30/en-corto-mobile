@@ -6,8 +6,9 @@ import { call, callWithStatus, errorMessage } from "../../api/errors";
 import type { Charge } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { cap } from "../../lib/business";
+import { canCancel, cancelQuestion } from "../../lib/cancel-charge";
 import { formatDateTime, formatMoney, maskedPhone } from "../../lib/format";
-import { CHARGE_CLOSED, chargeSettled, pollUntil } from "../../lib/settle";
+import { chargeSettled, pollUntil } from "../../lib/settle";
 import { useVocab } from "../../state/business";
 import { useAppEvents } from "../../state/events";
 import { colors, themed } from "../../theme/tokens";
@@ -31,17 +32,18 @@ const ATTENDANCE: Record<Charge["attendance"], string> = {
   cancelled: "Cita cancelada",
 };
 
-/** El contrato rechaza (409) cancelar lo pagado, vencido o cancelado. */
-const CLOSED: readonly Charge["status"][] = CHARGE_CLOSED;
-
 export default function CobroDetalle() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `cancelar=1`: llega desde un aviso y deja abierta la confirmación.
+  const { id, cancelar } = useLocalSearchParams<{
+    id: string;
+    cancelar?: string;
+  }>();
   const v = useVocab();
   const charge = useApi(
     () => call(api.GET("/charges/{id}", { params: { path: { id } } })),
     [id],
   );
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(cancelar === "1");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Cancelación en cola (202): el worker la hará y llegará `charge.updated`. */
@@ -95,7 +97,9 @@ export default function CobroDetalle() {
         });
       }
     } catch (e) {
+      // 404/409: el motivo del servidor tal cual.
       setError(errorMessage(e));
+      setConfirming(false);
       void charge.reload({ silent: true });
     } finally {
       setBusy(false);
@@ -207,12 +211,11 @@ export default function CobroDetalle() {
         <View style={s.actions}>
           <Loading label="Cancelando… el cobro se actualiza en un momento." />
         </View>
-      ) : !CLOSED.includes(c.status) ? (
+      ) : canCancel(c) ? (
         confirming ? (
           <View style={s.actions}>
-            <Text style={ui.ink}>
-              ¿Cancelar este cobro de {formatMoney(c.amountMinor)} a{" "}
-              {c.patient.alias}?
+            <Text style={ui.ink} accessibilityRole="header">
+              {cancelQuestion(formatMoney(c.amountMinor), c.patient.alias, c)}
             </Text>
             <Button
               label="Sí, cancelar cobro"

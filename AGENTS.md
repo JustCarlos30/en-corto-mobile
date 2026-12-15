@@ -25,6 +25,7 @@ El modelo o un formulario **propone** → la profesional **aprueba** → el work
 | El anticipo (alta y perfil) es ninguno, porcentaje (1–90) o fijo (> 0 y menor que el precio); nunca viajan `depositMinor` y `depositPercent` los dos > 0, y `depositPercent` solo se manda si se usa (o para apagarlo). El ejemplo usa la regla del servidor (al peso, medio sube, mínimo $1, menor que el total). | `src/lib/deposit.ts`; `src/lib/deposit.test.ts`, `signup-steps.test.ts`, `profile.test.ts`. |
 | Cada destino de la navegación existe como ruta; el equipo y sus nombres son los mismos que en la web. El orden del chat compara el instante real y en empate va primero lo de ella (`src/lib/chat-order.test.ts`). | `src/lib/navigation.test.ts`, `src/lib/agents.test.ts`, `src/lib/team.test.ts`. |
 | Las sugerencias del chat y «Primeros pasos» salen solo de datos del servidor; cargando o con error no dicen «no tienes clientes» ni palomean nada. En el teléfono solo se guarda si la tarjeta está cerrada o plegada. | `src/lib/chat-shortcuts.ts`, `src/lib/first-steps.ts`, `src/lib/account-signals.ts`; sus pruebas. |
+| «Cancelar cobro» solo se ofrece en `draft/offered/pending/unknown/rejected/expired`; con CoDi ya enviado avisa que no se retira del banco; un aviso de tipo nuevo se pinta neutral. | `src/lib/cancel-charge.ts`, `src/lib/alerts.ts`; sus pruebas y `src/api/mock/cancelar.test.ts`. |
 | El simulador respeta el contrato (SSE, refresh, 202 al cancelar con worker lento). | `src/api/mock/server.test.ts`, `contrato-nuevo.test.ts`. |
 
 ## Dónde mirar primero

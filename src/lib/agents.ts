@@ -100,6 +100,8 @@ export const STEP_AGENT: Record<PlanStep["kind"], AgentId> = {
   remind: "recordatorio",
   remember: "memoria",
   patient: "quien",
+  // Cancelar un cobro sin pagar (D24): lo propone En Corto, como el cobro.
+  cancel: "en-corto",
   message: "en-corto",
 };
 

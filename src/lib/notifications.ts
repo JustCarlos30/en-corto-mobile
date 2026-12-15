@@ -91,12 +91,8 @@ export const ALERT_KINDS: readonly PatientAlertKind[] = [
   "move_released",
   "attendance_confirmed",
   "patient_unreachable",
+  "payment_unanswered",
 ];
-
-/** El `kind` si lo conocemos; los nuevos del backend se ignoran sin romper. */
-export function alertKind(v: unknown): PatientAlertKind | undefined {
-  return ALERT_KINDS.find((k) => k === v);
-}
 
 const TYPES = new Set<string>(Object.keys(PREF_FOR_PUSH));
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
@@ -123,11 +119,15 @@ export function parsePushData(data: unknown): PushData | null {
     return planId ? { type, planId } : null;
   }
   if (type === "patient.alert") {
-    // Un `kind` que no conocemos se ignora, pero el aviso sigue abriendo el cobro.
+    // Un `kind` que no conocemos se guarda tal cual y el aviso abre el cobro.
     const chargeId = id(d.chargeId);
     if (!chargeId) return null;
     const planId = id(d.planId);
-    const kind = alertKind(d.kind);
+    // Un tipo nuevo se conserva (la app lo pinta neutral); solo se descarta lo que no parece un tipo.
+    const kind =
+      typeof d.kind === "string" && /^[a-z0-9_]{1,60}$/.test(d.kind)
+        ? (d.kind as PatientAlertKind)
+        : undefined;
     return {
       type,
       chargeId,

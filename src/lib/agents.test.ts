@@ -18,6 +18,7 @@ const KINDS: PlanStep["kind"][] = [
   "remember",
   "event",
   "message",
+  "cancel",
 ];
 
 describe("equipo", () => {
@@ -56,6 +57,7 @@ describe("agente de cada paso", () => {
     ["remember", "Memoria"],
     ["patient", "Quién es quién"],
     ["message", "En Corto"],
+    ["cancel", "En Corto"],
   ] as const)("%s lo propone %s", (kind, name) => {
     expect(agentForStep({ kind }).name).toBe(name);
   });

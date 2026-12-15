@@ -490,6 +490,16 @@ export function createMockServer(opts: MockOptions) {
     }
   }
 
+  /** Por qué no se puede cancelar (D24), o null: los motivos del 409 del servidor. */
+  function cancelProblem(c: Charge): string | null {
+    if (c.status === "verified")
+      return "Ese cobro ya se pagó; no se puede cancelar.";
+    if (c.status === "cancelled") return "Ese cobro ya estaba cancelado.";
+    if (c.status === "sending")
+      return "Ese cobro se está enviando al banco en este momento; intenta de nuevo en un minuto.";
+    return null;
+  }
+
   function setChargeStatus(c: Charge, status: Charge["status"]) {
     c.status = status;
     publish("charge.updated", { chargeId: c.id, status });
@@ -594,6 +604,23 @@ export function createMockServer(opts: MockOptions) {
         later(1500, () => patientAlert(c.id, "payment_sent"));
         later(5000, () => bankConfirms(c));
       }
+      return;
+    }
+    if (step.kind === "cancel" && target) {
+      // Al ejecutar se revisa de nuevo con el cobro como está ahora (D24).
+      const why = cancelProblem(target);
+      if (why) {
+        step.state = "failed";
+        step.result = `⚠️ No cancelé el cobro: ${why}`;
+        return;
+      }
+      const codiSent = ["pending", "unknown", "expired"].includes(
+        target.status,
+      );
+      setChargeStatus(target, "cancelled");
+      step.result = codiSent
+        ? `Cancelé el cobro de *${target.patient.alias}*. El cobro CoDi que ya le llegó no se puede retirar de su banco: si lo paga, el pago cuenta igual.`
+        : `Cancelé el cobro de *${target.patient.alias}* y ya no se le manda nada.`;
       return;
     }
     if (step.kind === "attendance") {
@@ -1479,21 +1506,13 @@ export function createMockServer(opts: MockOptions) {
   route("POST", "/charges/{id}/cancel", "operator", ({ params }) => {
     const c = db.charges.find((x) => x.id === params.id);
     if (!c) return err(404, "not_found", "Ese cobro no existe.");
-    if (["verified", "expired", "cancelled", "rejected"].includes(c.status)) {
-      return err(
-        409,
-        "conflict",
-        "Ese cobro ya está pagado, vencido o cancelado.",
-      );
-    }
+    const why = cancelProblem(c);
+    if (why) return err(409, "conflict", why);
     if (workerMs > 0) {
       // El worker no alcanzó la espera del api: 202 con el cobro como está.
       const before = { ...c };
       later(workerMs, () => {
-        if (
-          !["verified", "expired", "cancelled", "rejected"].includes(c.status)
-        )
-          setChargeStatus(c, "cancelled");
+        if (!cancelProblem(c)) setChargeStatus(c, "cancelled");
       });
       return ok(before, 202);
     }
@@ -1527,6 +1546,7 @@ export function createMockServer(opts: MockOptions) {
       const cobro = /^(?:cobrar|cita)\s+(.+)$/i.exec(text);
       const recordar = /^recordar\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
       const asistencia = /^asistencia\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
+      const cancelar = /^cancelar\s+(\S+)$/i.exec(text);
       const mover = /^mover\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
       const mensaje = /^mensaje\s+(\d{10})\s*\|\s*([\s\S]+)$/i.exec(text);
       if (cobro) {
@@ -1605,6 +1625,17 @@ export function createMockServer(opts: MockOptions) {
           kind: "remind",
           summary: `Recordarle a ${c.patient.alias} (•••• ${c.patient.phoneLast4}) su pago · ${formatDateTime(new Date(at).toISOString())}`,
           meta: { chargeId: c.id, at: new Date(at).toISOString() },
+        });
+      } else if (cancelar) {
+        const c = db.charges.find((x) => x.id === cancelar[1]);
+        if (!c) return bad("no encuentro ese cobro.");
+        const why = cancelProblem(c);
+        if (why) return bad(why);
+        parsed.push({
+          n: parsed.length + 1,
+          kind: "cancel",
+          summary: `🚫 Cancelar el cobro de *${c.patient.alias}* · ${formatDateTime(c.appointmentAt)} · ${formatMoney(c.amountMinor)}`,
+          meta: { chargeId: c.id },
         });
       } else if (asistencia) {
         const c = db.charges.find((x) => x.id === asistencia[1]);
@@ -2188,6 +2219,12 @@ export function createMockServer(opts: MockOptions) {
       patientAlert(charge.id, "patient_message");
     });
     later(14000, () => patientRequestsMove(charge.id));
+    // D29: el CoDi de Luis vence sin pagarse; ella decide recordarle o cancelarlo.
+    later(21_000, () => {
+      const luis = pendingLuis();
+      if (luis && luis.status === "pending")
+        patientAlert(luis.id, "payment_unanswered");
+    });
   }
 
   /** El paciente pide mover su cita (a mañana a la misma hora, si no se da otra). */

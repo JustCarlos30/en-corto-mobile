@@ -7,8 +7,10 @@ import {
   markAllSeen,
   needsAction,
   pendingFromRest,
+  unansweredActions,
   unreadCount,
 } from "./alerts";
+import { charge } from "./fixtures.test-util";
 
 const T = "2026-12-14T16:00:00.000Z";
 const raw = (over: Record<string, unknown> = {}) => ({
@@ -27,8 +29,11 @@ describe("addAlert", () => {
     expect(unreadCount(feed)).toBe(2);
   });
 
-  it("ignora tipos que no conoce, sin cobro o ya vistos por id", () => {
-    expect(addAlert([], raw({ kind: "algo_nuevo" }))).toEqual([]);
+  it("ignora los sin tipo, sin cobro o ya vistos por id; un tipo nuevo se guarda", () => {
+    expect(addAlert([], raw({ kind: undefined }))).toEqual([]);
+    expect(addAlert([], raw({ kind: "algo_nuevo" }))[0]?.kind).toBe(
+      "algo_nuevo",
+    );
     expect(addAlert([], raw({ chargeId: undefined }))).toEqual([]);
     const feed = addAlert([], raw());
     expect(addAlert(feed, raw())).toBe(feed);
@@ -141,12 +146,60 @@ describe("patient_unreachable", () => {
     );
     expect(alertText("patient_unreachable").title).toBe("No pude escribirle");
   });
-  it("pide atención y se suma a la lista; un tipo desconocido se ignora", () => {
+  it("pide atención y se suma a la lista; un tipo desconocido se guarda", () => {
     expect(needsAction("patient_unreachable")).toBe(true);
     const raw = { id: "e1", at: "2026-01-01T10:00:00Z", chargeId: "c1" };
     expect(addAlert([], { ...raw, kind: "patient_unreachable" })).toHaveLength(
       1,
     );
-    expect(addAlert([], { ...raw, kind: "algo_nuevo" })).toHaveLength(0);
+    expect(addAlert([], { ...raw, kind: "algo_nuevo" })).toHaveLength(1);
+  });
+});
+
+describe("payment_unanswered", () => {
+  it("dice «Cobro sin pagar» con las palabras del giro", () => {
+    const t = alertText("payment_unanswered");
+    expect(t.title).toBe("Cobro sin pagar");
+    expect(t.hint).toBe(
+      "El cobro CoDi de un cliente venció sin pagarse. Decide si recordarle, cancelarlo o dejarlo así.",
+    );
+    expect(alertText("payment_unanswered", "Ana", "paciente").hint).toBe(
+      "El cobro CoDi de un paciente venció sin pagarse. Decide si recordarle, cancelarlo o dejarlo así.",
+    );
+    expect(needsAction("payment_unanswered")).toBe(true);
+  });
+
+  it("se suma a la lista y abre el cobro", () => {
+    const feed = addAlert([], raw({ kind: "payment_unanswered" }));
+    expect(feed[0]).toMatchObject({
+      kind: "payment_unanswered",
+      chargeId: "c1",
+    });
+  });
+
+  it("ofrece recordar (borrador) y cancelar solo si sigue sin pagar", () => {
+    const open = charge("c1", {
+      status: "expired",
+      patient: { id: "p1", alias: "Ana", phoneLast4: "0001" },
+    });
+    expect(unansweredActions(open)).toEqual({
+      remindDraft: "Recuérdale a Ana su pago",
+      cancel: true,
+    });
+    expect(unansweredActions({ ...open, status: "verified" })).toEqual({
+      remindDraft: null,
+      cancel: false,
+    });
+    expect(unansweredActions(undefined).cancel).toBe(false);
+  });
+});
+
+describe("un tipo de aviso que la app no conoce", () => {
+  it("se pinta neutral y no pide atención", () => {
+    const t = alertText("algo_del_futuro", "Ana");
+    expect(t.title).toBe("Aviso nuevo");
+    expect(t.hint.length).toBeGreaterThan(10);
+    expect(t.tone).toBe("off");
+    expect(needsAction("algo_del_futuro")).toBe(false);
   });
 });

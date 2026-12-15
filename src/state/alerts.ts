@@ -30,7 +30,7 @@ export const alerts = {
         id: `push-${key}`,
         at: new Date().toISOString(),
         chargeId: data.chargeId,
-        kind: data.kind,
+        kind: data.kind ?? "unknown",
         planId: data.planId,
       }),
     );
