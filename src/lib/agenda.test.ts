@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Charge } from "../api/types";
-import { dayLabel, daySummary, dayTitle, shiftDay } from "./agenda";
+import {
+  dayLabel,
+  daySummary,
+  dayTitle,
+  shiftDay,
+  summaryText,
+} from "./agenda";
 
 function charge(status: Charge["status"], amountMinor = 55_000): Charge {
   return {
@@ -58,5 +64,20 @@ describe("dayTitle y dayLabel", () => {
 
   it("etiqueta con día y mes", () => {
     expect(dayLabel("2026-12-14")).toBe("lunes 14 dic");
+  });
+});
+
+describe("summaryText", () => {
+  it("día sin cobros: estado vacío, no «Van 0 de 0»", () => {
+    const t = summaryText({ paid: 0, total: 0, confirmedMinor: 0 }, "$0");
+    expect(t.big).toBe("Sin cobros todavía");
+    expect(t.money).toBeNull();
+    expect(`${t.big}${t.note}${t.label}`).not.toMatch(/Van 0 de 0|\$0/);
+  });
+
+  it("con cobros: Van X de Y y lo confirmado", () => {
+    const t = summaryText({ paid: 0, total: 3, confirmedMinor: 0 }, "$0");
+    expect(t.big).toBe("Van 0 de 3");
+    expect(t.money).toBe("$0 confirmado");
   });
 });

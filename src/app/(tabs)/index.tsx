@@ -10,7 +10,13 @@ import {
 import { api } from "../../api/client";
 import { call } from "../../api/errors";
 import { useApi } from "../../hooks/useApi";
-import { dayLabel, daySummary, dayTitle, shiftDay } from "../../lib/agenda";
+import {
+  dayLabel,
+  daySummary,
+  summaryText as daySummaryText,
+  dayTitle,
+  shiftDay,
+} from "../../lib/agenda";
 import { formatMoney, mxDay } from "../../lib/format";
 import { pendingSummary } from "../../lib/plans";
 import { useUnreadAlerts } from "../../state/alerts";
@@ -66,6 +72,7 @@ export default function Hoy() {
   const current = agenda.data?.day === day ? agenda.data : undefined;
   const items = current?.items ?? [];
   const sum = daySummary(items);
+  const dayText = daySummaryText(sum, formatMoney(sum.confirmedMinor));
   const pendingList = plans.data?.items ?? [];
   const pendingPlans = pendingList.length;
   const summaryText = pendingSummary(pendingList);
@@ -135,20 +142,12 @@ export default function Hoy() {
       </View>
 
       {current ? (
-        <View
-          style={s.summary}
-          accessible
-          accessibilityLabel={`Van ${sum.paid} de ${sum.total}. ${formatMoney(sum.confirmedMinor)} confirmado por el banco.`}
-        >
-          <Text style={s.summaryBig}>
-            Van {sum.paid} de {sum.total}
-          </Text>
-          <Text style={s.summaryMoney}>
-            {formatMoney(sum.confirmedMinor)} confirmado
-          </Text>
-          <Text style={s.summaryNote}>
-            Solo cuenta lo que el banco ya confirmó.
-          </Text>
+        <View style={s.summary} accessible accessibilityLabel={dayText.label}>
+          <Text style={s.summaryBig}>{dayText.big}</Text>
+          {dayText.money ? (
+            <Text style={s.summaryMoney}>{dayText.money}</Text>
+          ) : null}
+          <Text style={s.summaryNote}>{dayText.note}</Text>
         </View>
       ) : null}
 

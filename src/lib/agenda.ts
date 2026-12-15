@@ -19,6 +19,26 @@ export function daySummary(items: readonly Charge[]): DaySummary {
   };
 }
 
+/** Qué dice la tarjeta del día; sin cobros no hay «Van 0 de 0». */
+export function summaryText(
+  sum: DaySummary,
+  money: string,
+): { big: string; money: string | null; note: string; label: string } {
+  if (sum.total === 0)
+    return {
+      big: "Sin cobros todavía",
+      money: null,
+      note: "Cuando cobres una cita, aquí verás lo que el banco confirma.",
+      label: "Sin cobros todavía en este día.",
+    };
+  return {
+    big: `Van ${sum.paid} de ${sum.total}`,
+    money: `${money} confirmado`,
+    note: "Solo cuenta lo que el banco ya confirmó.",
+    label: `Van ${sum.paid} de ${sum.total}. ${money} confirmado por el banco.`,
+  };
+}
+
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** AAAA-MM-DD ± `delta` días (aritmética de calendario, sin husos). */
