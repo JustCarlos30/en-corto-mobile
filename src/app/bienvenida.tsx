@@ -1,62 +1,69 @@
-// Después del alta: tres pasos opcionales en una sola pantalla. Los tres también
-// están en Ajustes; aquí solo se ofrecen una vez para que la cuenta quede lista.
+// La plática sigue después del alta: El Banco cuenta cómo va el registro de la
+// CLABE (BankCard, el estado real de GET /me), La Agenda ofrece conectar Google
+// Calendar (CalendarCard, el flujo real de conexiones) y En Corto ofrece definir
+// el alma. Todo es opcional y también está en Más → Conectores.
 import { router } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { api } from "../api/client";
+import { call } from "../api/errors";
+import { useApi } from "../hooks/useApi";
+import { firstName } from "../lib/onboarding-chat";
 import { onboarding } from "../state/onboarding";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { BankCard } from "../ui/BankCard";
 import { CalendarCard } from "../ui/CalendarCard";
-import { Button, Section, Title, ui } from "../ui/kit";
+import { BotLine } from "../ui/ChatLines";
+import { Button, ui } from "../ui/kit";
 import { DemoBanner } from "../ui/rows";
 import { Text } from "../ui/Text";
 
 export default function Bienvenida() {
+  const me = useApi(() => call(api.GET("/me")), []);
+  const name = me.data?.profile?.name;
   function done() {
     onboarding.finish();
-    router.replace("/");
+    router.replace("/chat");
   }
   return (
     <SafeAreaView style={ui.page}>
       <DemoBanner />
-      <ScrollView contentContainerStyle={[ui.pad, s.wrap]}>
-        <Title sub="Faltan tres cosas para dejar tu equipo listo. Las tres son opcionales y las encuentras después en Ajustes.">
-          Tu cuenta está lista
-        </Title>
-
-        <Section title="1 · Tu cuenta bancaria">
-          <Text style={ui.ink2}>
-            Aquí llegan tus cobros CoDi. Registrarla con el banco toma unos
-            minutos y no tienes que esperar aquí.
-          </Text>
-          <BankCard />
-        </Section>
-
-        <Section title="2 · Tu calendario">
-          <Text style={ui.ink2}>
-            Conecta Google Calendar para que sepa quién tiene cita. Se abre una
-            ventana segura de Google; En Corto nunca ve tu contraseña.
-          </Text>
-          <CalendarCard />
-        </Section>
-
-        <Section title="3 · El alma de tu equipo">
-          <Text style={ui.ink2}>
-            Elige cómo habla tu equipo con tus pacientes: voz, trato y tus
-            reglas de trabajo. Si no lo haces, usa voz cercana y trata de tú a
-            tus pacientes.
-          </Text>
+      <ScrollView contentContainerStyle={s.list}>
+        <BotLine
+          from="en-corto"
+          text={`¡Tu cuenta está lista${name ? `, ${firstName(name)}` : ""}! Faltan dos cosas para que tu equipo trabaje completo. Las dos son opcionales.`}
+        />
+        <BotLine
+          from="banco"
+          text="Estoy registrando tu CLABE con el banco para cobrar con CoDi. Toma unos minutos y no tienes que esperar aquí: te aviso cómo va."
+        >
+          <View style={s.card}>
+            <BankCard />
+          </View>
+        </BotLine>
+        <BotLine
+          from="agenda"
+          text="¿Conectamos tu Google Calendar? Así sé quién tiene cita y agendo lo que apruebes. Se abre una ventana segura de Google; nunca vemos tu contraseña."
+        >
+          <View style={s.card}>
+            <CalendarCard />
+          </View>
+        </BotLine>
+        <BotLine
+          from="en-corto"
+          text="Por último: ¿cómo quieres que le hablemos a tus pacientes? Si no eliges, uso voz cercana y les hablo de tú."
+        >
           <Button
-            label="Definir el alma"
+            label="Definir el alma de tu equipo"
             kind="secondary"
+            compact
             onPress={() => router.push("/alma")}
           />
-        </Section>
-
+        </BotLine>
         <View style={s.footer}>
-          <Button label="Ir a Hoy" onPress={done} />
+          <Button label="Listo, ir al chat" onPress={done} />
           <Text style={s.note}>
-            Puedes saltarte esto: nada se pierde, sigue en Ajustes.
+            Puedes saltarte esto: todo sigue en Más → Conectores.
           </Text>
         </View>
       </ScrollView>
@@ -64,8 +71,11 @@ export default function Bienvenida() {
   );
 }
 
-const s = StyleSheet.create({
-  wrap: { paddingTop: 12 },
-  footer: { marginTop: 28, gap: 10 },
-  note: { color: colors.ink3, fontSize: 13, textAlign: "center" },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    list: { padding: 16, gap: 16, paddingBottom: 32 },
+    card: { alignSelf: "stretch" },
+    footer: { marginTop: 12, gap: 10 },
+    note: { color: colors.ink3, fontSize: 13, textAlign: "center" },
+  }),
+);
