@@ -3,6 +3,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { push, usePushBanner } from "../push";
+import { useDrawerOpen } from "../state/drawer";
 import { paidMoments, usePaidMoment } from "../state/paid";
 import { colors, radius, themed } from "../theme/tokens";
 import { Icon } from "./Icon";
@@ -12,7 +13,9 @@ export function PushBanner() {
   const banner = usePushBanner();
   const insets = useSafeAreaInsets();
   usePaidMoment(); // se vuelve a evaluar cuando cambia el «¡Ya cayó!»
-  if (!banner) return null;
+  const drawerOpen = useDrawerOpen();
+  // Con el menú abierto el banner no lo tapa; sigue vigente al cerrarlo.
+  if (!banner || drawerOpen) return null;
   const paid = banner.data.type === "payment.verified";
   // Un pago que ya se celebra a pantalla completa no repite el aviso.
   if (
