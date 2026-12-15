@@ -33,3 +33,9 @@ expo-env.d.ts
 .DS_Store
 .tools/
 .impeccable/
+
+# push / Firebase (nunca al repo)
+google-services.json
+GoogleService-Info.plist
+*-firebase-adminsdk-*.json
+service-account*.json

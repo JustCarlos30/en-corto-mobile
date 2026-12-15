@@ -533,9 +533,13 @@ describe("Mover", () => {
   });
 
   it("canceladas, cerradas y la misma fecha", async () => {
-    const server = fresh();
+    // Reloj fijo (mediodía en México): las citas de hoy dependen de la hora
+    // (c-hoy-4 es a las 11:00) y con el reloj real la prueba cambiaba de
+    // respuesta según la hora a la que corría.
+    const now = Date.parse("2026-06-15T14:00:00-06:00");
+    const server = fresh({ now: () => now });
     const req = await signIn(server);
-    const at = iso(Date.now() + 3 * DAY);
+    const at = iso(now + 3 * DAY);
     // Cerrada: asistió.
     const a = await json<PlanOut>(
       await post(req, "Asistencia c-hoy-2 | asistio"),
