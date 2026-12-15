@@ -20,6 +20,12 @@ import {
   LOGIN_RETURN_URL,
   type LoginReturn,
 } from "../lib/google-login";
+import {
+  type AuthMethods,
+  createPasswordLogin,
+  loadAuthMethods,
+  type PasswordLoginOutcome,
+} from "../lib/password-login";
 
 export type AuthStatus = "booting" | "anonymous" | "signup" | "operator";
 
@@ -33,6 +39,13 @@ interface AuthValue {
   ): Promise<GoogleLoginOutcome>;
   /** El regreso `encorto://login?...` llegó por un enlace y no por el navegador. */
   handleLoginReturn(r: LoginReturn): Promise<GoogleLoginOutcome>;
+  /** Formas de entrar que ofrece el servidor (solo Google hasta saberlo). */
+  methods: AuthMethods;
+  /** Entrar con correo y contraseña (cuentas de prueba). */
+  signInWithPassword(
+    email: string,
+    password: string,
+  ): Promise<PasswordLoginOutcome>;
   /** Tras confirmar el alta: rota el par para recibir el alcance `operator`. */
   refreshScope(): Promise<void>;
   logout(): Promise<void>;
@@ -58,10 +71,7 @@ const googleLogin = createGoogleLogin({
     return r.type === "success" ? r.url : null;
   },
   async exchange(code, verifier) {
-    const label = [Device.manufacturer, Device.modelName]
-      .filter(Boolean)
-      .join(" ")
-      .slice(0, 60);
+    const label = deviceLabel();
     const pair = await call(
       api.POST("/auth/google/exchange", {
         body: { code, verifier, ...(label ? { deviceLabel: label } : {}) },
@@ -70,6 +80,19 @@ const googleLogin = createGoogleLogin({
     await session.accept(pair);
     // El layout cambia de pantalla según el alcance (signup u operator).
   },
+});
+
+function deviceLabel(): string {
+  return [Device.manufacturer, Device.modelName]
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 60);
+}
+
+const passwordLogin = createPasswordLogin({
+  deviceLabel,
+  post: (body) => call(api.POST("/auth/password", { body })),
+  accept: (pair) => session.accept(pair),
 });
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -85,6 +108,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }>({
     status: "booting",
   });
+
+  const [methods, setMethods] = useState<AuthMethods>({
+    google: true,
+    password: false,
+  });
+  // Se pregunta al llegar al login (y otra vez si se cierra la sesión), para
+  // recuperarse de un arranque sin red.
+  const anonymous = state.status === "anonymous";
+  useEffect(() => {
+    if (!anonymous) return;
+    let live = true;
+    void loadAuthMethods(() => call(api.GET("/auth/methods"))).then((m) => {
+      if (live) setMethods(m);
+    });
+    return () => {
+      live = false;
+    };
+  }, [anonymous]);
 
   useEffect(() => {
     const off = session.subscribe((s) =>
@@ -106,6 +147,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthValue>(
     () => ({
       ...state,
+      methods,
+      signInWithPassword: (email, password) =>
+        passwordLogin.signIn(email, password),
       signInWithGoogle(demo = "operator") {
         demoChoice = demo;
         return googleLogin.start();
@@ -118,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await session.logout();
       },
     }),
-    [state],
+    [state, methods],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
