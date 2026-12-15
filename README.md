@@ -8,12 +8,12 @@ Una nueva forma de cobrar con CoDi: En Corto le cobra a toda la agenda de una pr
 
 ## Qué hace este repo
 
-Es la app de la profesional (la web es [en-corto-dashboard](https://github.com/JustCarlos30/en-corto-dashboard)); WhatsApp es solo para el paciente. Entra con su cuenta de Google y encuentra cuatro lugares abajo:
+Es la app de la profesional (la web es [en-corto-dashboard](https://github.com/JustCarlos30/en-corto-dashboard)); WhatsApp es solo para sus clientes. La primera vez ve una presentación corta («¿Qué es En Corto?»), entra con su cuenta de Google y, si es nueva, da de alta su negocio (consultorio, estudio o taller, clases, servicios a domicilio u otro: las palabras de la app siguen ese giro). Abajo hay solo tres íconos:
 
-- **Chat**: la casa. Escribe a su equipo, ve quién trabaja y aprueba o rechaza lo propuesto dentro del chat.
-- **Feed**: lo que cae: pagos («¡Ya cayó!»), cobros, recordatorios, pedidos y avisos de pacientes.
+- **Chat**: la casa. Escribe (o dicta) a su equipo; arriba al centro se ve el agente que está actuando; aprueba o rechaza lo propuesto dentro del chat; puede reaccionar a los mensajes (las reacciones viven solo en el teléfono hasta que la API las guarde).
+- **Feed**: lo que cae: pagos («¡Ya cayó!»), cobros, recordatorios, pedidos y avisos de clientes.
 - **Finanzas**: lo confirmado hoy, en 7 días y en el mes, pagados contra por caer.
-- **Más**: **Por aprobar**, agenda, pacientes, cobros, avisos, lo que ha hecho su equipo, «Quién es quién», el alma del equipo, **Conectores** (banco CoDi y Google Calendar con su estado real), **Apariencia**, «Creación de contenido (próximamente)», perfil y ajustes.
+- **Menú de la izquierda** (botón ☰ del chat o deslizar desde el borde): **Por aprobar**, agenda, clientes, cobros, avisos, **Actividad del equipo** (lo que corre ahora y lo que ha hecho), «Quién es quién», memoria, el alma del equipo, «Creación de contenido (próximamente)», **Conectores** (banco CoDi y Google Calendar con su estado real), **Apariencia**, perfil, ajustes y cerrar sesión.
 - Cuando el banco confirma un pago, una pantalla completa dice «¡Ya cayó!», y también le llega un aviso push.
 
 La app no contiene lógica de negocio: las reglas («solo el banco confirma un pago», «nada se envía sin el sí de la profesional») viven en el [backend](https://github.com/JustCarlos30/en-corto-backend) y aquí solo se respetan al mostrar.
@@ -62,8 +62,8 @@ Con pnpm, Expo necesita `node_modules` plano: `.npmrc` define `node-linker=hoist
 
 | Ruta | Qué hay |
 | --- | --- |
-| `src/app/` | Pantallas (expo-router): `login`, `alta`, `bienvenida`, `(tabs)/` con Chat, Feed, Finanzas y Más, y el resto (`planes`, `agenda`, `cobros`, `pacientes`, `conectores`, `apariencia`, `ajustes`, `alma`, `historial`, `equipo`, `avisos`, `accion`, `conexion`). `planes` conserva su ruta por el contrato, pero se llama «Por aprobar». |
-| `src/lib/` | Lógica pura y probada: navegación (`navigation.ts`), equipo (`agents.ts`, `team.ts`), feed, finanzas, pasos del alta (`signup-steps.ts`) y bienvenida (`welcome.ts`), push (`notifications.ts`, `push-controller.ts`), CLABE. |
+| `src/app/` | Pantallas (expo-router): `login`, `alta`, `bienvenida`, `intro`, `(tabs)/` con Chat, Feed y Finanzas (y `mas`, que ya no es pestaña), y el resto (`planes`, `agenda`, `cobros`, `pacientes`, `conectores`, `apariencia`, `ajustes`, `alma`, `historial`, `equipo`, `avisos`, `accion`, `conexion`). `planes` conserva su ruta por el contrato, pero se llama «Por aprobar». |
+| `src/lib/` | Lógica pura y probada: navegación (`navigation.ts`), equipo (`agents.ts`, `team.ts`, `active-agent.ts`, `activity.ts`), chat (`chat-order.ts`, `chat-shortcuts.ts`, `reactions.ts`, `dictation.ts`), giro del negocio (`business.ts`), feed, finanzas, pasos del alta (`signup-steps.ts`) y bienvenida (`welcome.ts`), push (`notifications.ts`, `push-controller.ts`), CLABE. |
 | `src/api/` | Cliente de la API v1, sesión (`session.ts`), eventos en vivo (`sse.ts`), tipos generados (`schema.d.ts`) y el simulador (`mock/`). |
 | `src/state/` · `src/hooks/` · `src/ui/` · `src/theme/` | Estado (sesión, eventos, tema), hooks, componentes y paletas (`theme/tokens.ts`). |
 | `assets/` | Marca e íconos SVG; `scripts/brand.sh` genera los PNG (requiere `rsvg-convert` e ImageMagick). |

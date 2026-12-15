@@ -22,7 +22,7 @@ El modelo o un formulario **propone** → la profesional **aprueba** → el work
 | La sesión: access token en memoria, refresh en `expo-secure-store`, rota en cada uso, un solo refresh a la vez y un reintento tras 401. | `src/api/session.ts`; `src/api/session.test.ts`. |
 | Un aviso push abre su pantalla (`payment.verified` → cobro, `plan.created` → «Por aprobar», `chat.message` → chat, `patient.alert` → avisos); con la app abierta no repite el banner de un chat a la vista. | `src/lib/notifications.ts`, `src/lib/push-controller.ts`; sus pruebas. |
 | La CLABE se valida con su dígito verificador antes de mandarla. | `src/lib/clabe.ts`; `src/lib/clabe.test.ts`. |
-| Cada destino de la navegación existe como ruta; el equipo y sus nombres son los mismos que en la web. | `src/lib/navigation.test.ts`, `src/lib/agents.test.ts`, `src/lib/team.test.ts`. |
+| Cada destino de la navegación existe como ruta; el equipo y sus nombres son los mismos que en la web. El orden del chat compara el instante real y en empate va primero lo de ella (`src/lib/chat-order.test.ts`). | `src/lib/navigation.test.ts`, `src/lib/agents.test.ts`, `src/lib/team.test.ts`. |
 | El simulador respeta el contrato (SSE, refresh, 202 al cancelar con worker lento). | `src/api/mock/server.test.ts`, `contrato-nuevo.test.ts`. |
 
 ## Dónde mirar primero
@@ -30,7 +30,9 @@ El modelo o un formulario **propone** → la profesional **aprueba** → el work
 | Si la tarea es… | Empieza en |
 | --- | --- |
 | Una pantalla | `src/app/<ruta>.tsx` (rutas de expo-router; las pestañas, en `src/app/(tabs)/`). |
-| El riel de abajo y el menú «Más» | `src/lib/navigation.ts`. |
+| La barra de abajo (tres íconos) y el menú de la izquierda | `src/lib/navigation.ts`; el menú es `src/ui/AppDrawer.tsx`. |
+| El chat: orden, reintentar, reacciones, sugerencias, dictado | `src/app/(tabs)/chat.tsx`; lógica en `src/lib/chat-order.ts`, `reactions.ts`, `chat-shortcuts.ts`, `dictation.ts`. |
+| Quién actúa arriba del chat y «Actividad del equipo» | `src/lib/active-agent.ts`, `src/lib/activity.ts`; personajes animados en `src/ui/LiveAgent.tsx`. |
 | Cómo se arma el Feed, Finanzas o «lo que ha hecho tu equipo» | `src/lib/feed.ts`, `finance.ts`, `team.ts` (lógica pura con pruebas). |
 | Hablar con la API, la sesión o los eventos | `src/api/client.ts`, `session.ts`, `sse.ts`; estado en `src/state/`. |
 | Entrar con Google o el alta | `src/app/login.tsx`, `src/lib/google-login.ts`, `src/app/alta.tsx`, `src/lib/signup-steps.ts`, `src/app/bienvenida.tsx`, `src/lib/welcome.ts`. |
@@ -60,7 +62,7 @@ pnpm api:types                   # regenera src/api/schema.d.ts
 
 ## Vocabulario
 
-Dilo como lo ve la profesional: «Por aprobar» (no «Planes»; la ruta sigue siendo `planes` por el contrato), «equipo» (no «asistente»), «¡Ya cayó!», «Van X de N», «Sin cobros todavía». El equipo: En Corto (la nube), La Agenda, El Recordatorio, Memoria, Quién es quién y El Banco (no es IA: solo cuenta lo que el banco confirma). Superficies: Chat, Feed, Finanzas, Conectores, Apariencia y «Creación de contenido (próximamente)».
+Dilo como lo ve la profesional: «Por aprobar» (no «Planes»; la ruta sigue siendo `planes` por el contrato), «equipo» (no «asistente»), «¡Ya cayó!», «Van X de N», «Sin cobros todavía». El equipo: En Corto (la nube), La Agenda, El Recordatorio, Memoria, Quién es quién y El Banco (no es IA: solo cuenta lo que el banco confirma). Superficies: Chat, Feed, Finanzas, Conectores, Apariencia, «Actividad del equipo» y «Creación de contenido (próximamente)». Paciente, consulta y consultorio solo si eligió «Consultorio» como giro (`src/lib/business.ts`, se guarda en `specialty`); sin giro, palabras neutras: clientes, citas, tu negocio.
 
 ## Lo retirado: no se reintroduce
 
