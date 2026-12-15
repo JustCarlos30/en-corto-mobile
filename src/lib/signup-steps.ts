@@ -64,7 +64,7 @@ export const STEP_COPY: Record<StepId, StepCopy> = {
   },
   price: {
     title: "¿Cuánto cobras por consulta?",
-    placeholder: "550",
+    placeholder: "",
     support: "El anticipo lo agregas después en Ajustes.",
   },
   clabe: {
@@ -92,7 +92,16 @@ export const NAV_COPY = {
   exitTitle: "¿Salir del alta? Guardamos lo que llevas.",
   exitConfirm: "Salir",
   exitCancel: "Seguir",
+  progress: "Avance del alta",
 } as const;
+
+/** Nombre accesible de «Cambiar» en la revisión: «Cambiar nombre». */
+export function changeLabel(rowLabel: string): string {
+  // Las siglas se quedan como son: «Cambiar CLABE».
+  const word =
+    rowLabel === rowLabel.toUpperCase() ? rowLabel : rowLabel.toLowerCase();
+  return `${REVIEW_COPY.change} ${word}`;
+}
 
 /** La línea de apoyo del paso de la CLABE, si ya había una guardada. */
 export function clabeSupport(savedClabe?: string | null): string {
@@ -176,14 +185,6 @@ export function previousScreen(
 /** Solo dígitos, hasta 18. */
 export function clabeDigits(input: string): string {
   return normalizeClabe(input).replace(/\D/g, "").slice(0, 18);
-}
-
-/** Agrupación de la CLABE para leerla: banco 3, plaza 3, cuenta 11, control 1. */
-export function groupClabe(digits: string): string {
-  const d = clabeDigits(digits);
-  return [d.slice(0, 3), d.slice(3, 6), d.slice(6, 17), d.slice(17, 18)]
-    .filter(Boolean)
-    .join(" ");
 }
 
 /** «12 de 18». */

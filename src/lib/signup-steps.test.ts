@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  changeLabel,
   clabeCounter,
   clabeSupport,
   emptySignupForm,
   firstMissing,
   firstName,
-  groupClabe,
   holderOf,
+  holderSelfLabel,
   nextScreen,
   parseSaved,
   previousScreen,
@@ -97,9 +98,7 @@ describe("alta en pasos", () => {
     expect(stepError("holder", { ...other, holder: "" })).toMatch(/titular/);
   });
 
-  it("la CLABE se agrupa 3-3-11-1 y cuenta dígitos", () => {
-    expect(groupClabe(CLABE)).toBe("032 180 00011835971 9");
-    expect(groupClabe("0321")).toBe("032 1");
+  it("la CLABE cuenta dígitos (sin agrupar al escribir)", () => {
     expect(clabeCounter("032180000118")).toBe("12 de 18");
     expect(clabeSupport()).toBe("Ahí te llega lo que cobras.");
     expect(clabeSupport("•••• 1234")).toBe(
@@ -159,6 +158,16 @@ describe("alta en pasos", () => {
     );
     expect(form.holderOther).toBe(true);
     expect(form.holder).toBe("Jorge Ruiz");
+  });
+
+  it("el titular usa el nombre completo y «Cambiar» dice qué cambia", () => {
+    expect(holderSelfLabel("Mariana Lozano")).toBe(
+      "Sí, a nombre de Mariana Lozano",
+    );
+    expect(changeLabel("Nombre")).toBe("Cambiar nombre");
+    expect(changeLabel("Consultorio")).toBe("Cambiar consultorio");
+    expect(changeLabel("CLABE")).toBe("Cambiar CLABE");
+    expect(STEP_COPY.price.placeholder).toBe("");
   });
 
   it("le habla por su nombre", () => {

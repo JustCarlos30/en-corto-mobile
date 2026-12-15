@@ -25,12 +25,12 @@ import { ApiError, call, errorMessage } from "../api/errors";
 import { pesosInput } from "../lib/format";
 import { validateProfileForm } from "../lib/profile";
 import {
+  changeLabel,
   clabeCounter,
   clabeDigits,
   clabeSupport,
   emptySignupForm,
   firstMissing,
-  groupClabe,
   HOLDER_OTHER_LABEL,
   holderSelfLabel,
   NAV_COPY,
@@ -329,6 +329,7 @@ export default function Alta() {
       <View
         style={s.track}
         accessibilityRole="progressbar"
+        accessibilityLabel={NAV_COPY.progress}
         accessibilityValue={{ min: 0, max: 100, now: progress(screen) * 100 }}
       >
         <View style={[s.fill, { width: `${progress(screen) * 100}%` }]} />
@@ -404,14 +405,14 @@ export default function Alta() {
                   <Text style={s.support}>{clabeSupport(savedClabe)}</Text>
                   <BigInput
                     key="clabe"
-                    value={groupClabe(form.clabe)}
+                    value={form.clabe}
                     onChangeText={(t) => update({ clabe: clabeDigits(t) })}
                     onSubmitEditing={() => submit("clabe")}
                     placeholder={STEP_COPY.clabe.placeholder}
                     keyboardType="number-pad"
                     inputMode="numeric"
                     autoComplete="off"
-                    maxLength={21}
+                    maxLength={18}
                     returnKeyType="next"
                     accessibilityLabel={STEP_COPY.clabe.title}
                     accessibilityHint={fieldErr ?? clabeCounter(form.clabe)}
@@ -493,7 +494,7 @@ export default function Alta() {
                           label={REVIEW_COPY.change}
                           kind="ghost"
                           compact
-                          hint={`${REVIEW_COPY.change} ${r.label}`}
+                          a11yLabel={changeLabel(r.label)}
                           onPress={() => change(r.step)}
                           disabled={busy}
                         />

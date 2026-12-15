@@ -70,8 +70,11 @@ export function Button({
   hint,
   style,
   compact,
+  a11yLabel,
 }: {
   label: string;
+  /** Nombre para el lector de pantalla, si debe decir más que lo visible. */
+  a11yLabel?: string;
   onPress: () => void;
   kind?: ButtonKind;
   disabled?: boolean;
@@ -86,7 +89,7 @@ export function Button({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!off, busy: !!busy }}
       style={({ pressed }) => [
