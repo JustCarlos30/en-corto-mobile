@@ -6,10 +6,12 @@
 // registra la CLABE en pey. La lógica y el copy viven en lib/signup-steps.ts.
 // El avance se guarda en el teléfono después de cada paso, todo menos la CLABE
 // completa; al volver se retoma en el primer paso que falta.
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
+  BackHandler,
   Easing,
   Modal,
   Platform,
@@ -25,6 +27,7 @@ import { api } from "../api/client";
 import { ApiError, call, errorMessage } from "../api/errors";
 import { BUSINESS_OPTIONS } from "../lib/business";
 import { pesosInput } from "../lib/format";
+import { altaBack } from "../lib/hardware-back";
 import { validateProfileForm } from "../lib/profile";
 import {
   changeLabel,
@@ -364,6 +367,7 @@ export default function Alta() {
   }
 
   async function activate() {
+    if (busy) return;
     const missing = firstMissing(form);
     if (missing !== "review") {
       change(missing);
@@ -386,13 +390,48 @@ export default function Alta() {
       await refreshScope();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
-        await refreshScope();
-        return;
+        await refreshScope().catch(() => undefined);
+      } else {
+        setError(errorMessage(e));
       }
-      setError(errorMessage(e));
+    } finally {
+      // Siempre se suelta: si el cambio de alcance no desmonta la pantalla, el
+      // paso de revisión no puede quedarse con todo deshabilitado.
       setBusy(false);
     }
   }
+
+  // «Atrás» del sistema (Android): mismo camino que la flecha de la pantalla.
+  // Se lee siempre el estado actual vía ref (el listener no se vuelve a armar
+  // en cada paso) y se quita al perder el foco o desmontar.
+  const failed = loadError !== null;
+  const backState = useRef({
+    screen,
+    fromReview,
+    loading,
+    busy,
+    loadError: failed,
+  });
+  backState.current = { screen, fromReview, loading, busy, loadError: failed };
+  const confirmExitRef = useRef(confirmExit);
+  confirmExitRef.current = confirmExit;
+  const goRef = useRef(go);
+  goRef.current = go;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (confirmExitRef.current) {
+          setConfirmExit(false);
+          return true;
+        }
+        const d = altaBack(backState.current);
+        if (d.kind === "default") return false;
+        if (d.kind === "goto") goRef.current(d.to, true);
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
 
   const back = previousScreen(screen, fromReview);
   const step = screen === "review" ? null : screen;
