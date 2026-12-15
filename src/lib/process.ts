@@ -58,6 +58,7 @@ const NOUNS: Record<PlanStep["kind"], readonly [string, string]> = {
   patient: ["paciente nuevo", "pacientes nuevos"],
   remember: ["dato para recordar", "datos para recordar"],
   message: ["mensaje", "mensajes"],
+  cancel: ["cobro por cancelar", "cobros por cancelar"],
 };
 
 /** «1 cobro CoDi», «12 cobros CoDi». Un tipo que no conocemos es «paso». */
@@ -133,4 +134,5 @@ export const STEP_ICON = {
   patient: "pacientes",
   remember: "memoria",
   message: "whatsapp",
+  cancel: "cobros",
 } as const satisfies Record<PlanStep["kind"], string>;

@@ -3,6 +3,7 @@ import {
   groupNote,
   groupSteps,
   groupTone,
+  STEP_ICON,
   stepCount,
   stepNote,
   stepTone,
@@ -57,6 +58,8 @@ describe("el proceso del equipo", () => {
     ]);
     expect(stepCount("charge", 12)).toBe("12 cobros CoDi");
     expect(stepCount("remind", 1)).toBe("1 recordatorio");
+    expect(stepCount("cancel", 1)).toBe("1 cobro por cancelar");
+    expect(stepCount("cancel", 3)).toBe("3 cobros por cancelar");
   });
 
   it("el grupo toma el estado que más pide atención y resume cuántos van", () => {
@@ -69,5 +72,14 @@ describe("el proceso del equipo", () => {
     expect(groupNote(["Mandado, esperando al banco", "No se hizo", ""])).toBe(
       "1 mandado, esperando al banco · 1 no se hizo",
     );
+  });
+});
+
+describe("paso cancel", () => {
+  it("tiene ícono y, hecho, no pide más nota que «hecho»", () => {
+    expect(STEP_ICON.cancel).toBe("cobros");
+    expect(stepTone({ kind: "cancel", state: "done" })).toBe("ok");
+    expect(stepNote({ kind: "cancel", state: "done" })).toBe("");
+    expect(stepTone({ kind: "cancel", state: "failed" })).toBe("bad");
   });
 });

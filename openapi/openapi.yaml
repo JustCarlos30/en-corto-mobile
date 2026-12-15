@@ -20,6 +20,8 @@ info:
     - Cada operadora ve solo su consultorio (`businessId` de su cuenta).
     - Se entra con Google (D19): la identidad es la cuenta de Google (`sub`).
       El código por WhatsApp solo existe en preview (pruebas E2E).
+      Los usuarios de prueba configurados (TEST_LOGIN_USERS) también pueden
+      entrar con correo y contraseña (`POST /auth/password`, D23).
 
     Convenciones:
     - Solo JSON (`content-type: application/json`), salvo `/events` (SSE).
@@ -35,7 +37,6 @@ servers:
   - url: /v1
 security:
   - bearer: []
-  - panelCookie: []
 tags:
   - name: auth
   - name: signup
@@ -187,15 +188,22 @@ paths:
     get:
       operationId: authMethods
       tags: [auth]
-      summary: Formas de entrar que acepta este servidor.
+      summary: Formas de entrar que ofrece este servidor.
+      description: |
+        Para decidir qué botones mostrar (D23). `google` es true cuando
+        Entrar con Google está configurado (la forma principal, D19).
+        `password` es true solo si hay usuarios de prueba configurados
+        (TEST_LOGIN_USERS) y alta abierta; si es false, no mostrar el
+        formulario de correo.
       security: []
       responses:
         "200":
-          description: Formas de entrar disponibles.
+          description: Formas de entrar.
           content:
             application/json:
               schema:
                 type: object
+                additionalProperties: false
                 required: [google, password]
                 properties:
                   google: { type: boolean }
@@ -204,12 +212,18 @@ paths:
     post:
       operationId: passwordLogin
       tags: [auth]
-      summary: Entrar con correo y contraseña (cuentas de prueba).
+      summary: Entra con correo y contraseña (solo usuarios de prueba).
       description: |
-        Solo si `GET /auth/methods` dice `password: true`; si no, 404
-        `password_login_disabled`. Devuelve el mismo par de tokens que
-        `POST /auth/google/exchange` (alcance `operator` o `signup`).
-        Credenciales incorrectas: 401 `invalid_credentials`.
+        Solo para los usuarios de prueba configurados por el operador
+        (TEST_LOGIN_USERS, D23); Entrar con Google sigue siendo la forma
+        principal. Misma respuesta que `POST /auth/google/exchange`: cuenta
+        activa → sesión `operator`; primera vez → sesión `signup` (ir a
+        /signup, como una cuenta de Google nueva). El correo se compara sin
+        espacios y en minúsculas. Correo desconocido o contraseña
+        equivocada: 401 `invalid_credentials`, la misma respuesta para los
+        dos. Sin usuarios de prueba: 404 `password_login_disabled`. Topes:
+        por IP (20/min, 100/h) y por correo (5/min, 30/h) → 429
+        `rate_limited`.
       security: []
       requestBody:
         required: true
@@ -220,8 +234,8 @@ paths:
               additionalProperties: false
               required: [email, password]
               properties:
-                email: { type: string }
-                password: { type: string }
+                email: { type: string, maxLength: 254, format: email }
+                password: { type: string, minLength: 8, maxLength: 200 }
                 deviceLabel: { type: string, maxLength: 60 }
       responses:
         "200":
@@ -229,16 +243,20 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TokenPair" }
+        "400": { $ref: "#/components/responses/Error" }
         "401":
           description: Correo o contraseña incorrectos (`invalid_credentials`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "404":
-          description: La entrada con contraseña no está activa (`password_login_disabled`).
+          description: |
+            Este servidor no tiene usuarios de prueba
+            (`password_login_disabled`): entrar con Google.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/RateLimited" }
   /auth/refresh:
     post:
@@ -370,7 +388,11 @@ paths:
               schema: { $ref: "#/components/schemas/Me" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409":
-          description: Sin borrador o la cuenta ya está activa.
+          description: |
+            Sin borrador o la cuenta ya está activa (`conflict`), o la CLABE
+            del borrador ya está en otra cuenta activa (`clabe_taken`, D22;
+            la cuenta sigue en alta y puede corregirla con PUT
+            /signup/draft).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -432,6 +454,13 @@ paths:
               schema: { $ref: "#/components/schemas/Me" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/SignupRequired" }
+        "409":
+          description: |
+            Sin perfil editable o cambio concurrente (`conflict`), o la CLABE
+            nueva ya está en otra cuenta activa (`clabe_taken`, D22).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "422": { $ref: "#/components/responses/Unprocessable" }
   /me/bank/retry:
     post:
@@ -515,10 +544,15 @@ paths:
       tags: [charges]
       summary: Cancela un cobro que aún no se paga (igual que el comando Cancelar).
       description: |
-        Solo borradores y solo quien lo preparó. El api no escribe cobros: el
-        pedido se encola y lo ejecuta el worker. Se espera hasta ~4 s; si el
-        worker no alcanza, responde 202 con el estado actual y el cambio llega
-        después como `charge.updated` en /events.
+        Solo quien lo preparó y solo cobros sin pagar: `draft`, `offered`,
+        `pending`, `unknown`, `rejected` o `expired` (D24). Cierra la
+        conversación del cliente y quita la invitación pendiente. Si ya había
+        un cobro CoDi en pey (`pending`, `unknown`, `expired`), no se retira
+        del banco del cliente: si lo paga, el pago se verifica igual y se
+        avisa como siempre; nunca se cobra dos veces. El api no escribe
+        cobros: el pedido se encola y lo ejecuta el worker. Se espera hasta
+        ~4 s; si el worker no alcanza, responde 202 con el estado actual y el
+        cambio llega después como `charge.updated` en /events.
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
@@ -535,7 +569,12 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: Ya está pagado, vencido o cancelado.
+          description: |
+            No se puede cancelar; `error.message` dice por qué: «Ese cobro ya
+            se pagó; no se puede cancelar.» (`verified`), «Ese cobro ya estaba
+            cancelado.», «Ese cobro se está enviando al banco en este momento;
+            intenta de nuevo en un minuto.» (`sending`) o «Solo quien preparó
+            el cobro puede cancelarlo.».
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -582,6 +621,12 @@ paths:
 
         Pasos de formulario (además de `Cobrar`, `Paciente`, `Recuerda`,
         `Evento`):
+        - `Recordar <chargeId> | <fecha ISO con zona>` y
+          `Asistencia <chargeId> | asistio|falto|cancelada`. Un `Recordar` de
+          un cobro `offered` reenvía la invitación al ejecutarse (D24).
+        - `Cancelar <chargeId>` (paso `cancel`, D24): cancela un cobro suyo sin
+          pagar (mismos estados y mensajes que POST /charges/{id}/cancel); si
+          no se puede, 422 «Paso N: <motivo>».
         - `Cobrar …` acepta al final `| anticipo N`, `| anticipo N%` (sobre
           el importe de ese cobro, redondeado al peso) o `| sin anticipo`, y
           `| ya pasó`. Un `Cobrar` cuya cita empezó hace más de 15 minutos sin
@@ -589,8 +634,10 @@ paths:
           HH:MM ya pasó. ¿La cobro de todos modos o es para otra hora?» (si es
           el único paso, 422 con ese texto). Al ejecutar se revisa otra vez
           (D27).
-        - `Recordar <chargeId> | <fecha ISO con zona>` y
-          `Asistencia <chargeId> | asistio|falto|cancelada`.
+        - Un `Cobrar` para un cliente y una cita (mismo instante) que ya tienen
+          un cobro `offered` o `pending` no crea otro: queda como paso `remind`
+          de ese cobro (reenvía la invitación o recuerda el pago). Con uno
+          `sending` o `unknown`, va a `missing` (D24).
         - `Mover <chargeId> | <fecha ISO con zona>` (paso `move`): la operadora
           reagenda la cita por su cuenta (no hace falta que el paciente lo pida).
           Solo una cita suya, con fecha nueva futura, sin asistencia registrada
@@ -1086,10 +1133,7 @@ paths:
       tags: [connections]
       summary: Empieza la autorización; el cliente abre `url` en el navegador.
       description: |
-        **Con la cookie del panel** (sin cambios): sin cuerpo; la respuesta pone
-        la cookie de vínculo que exige `/oauth/callback` y trae solo `url`.
-
-        **Con bearer** (app móvil y dashboard, DECISIONS.md D8): cuerpo
+        Solo con bearer (app móvil y dashboard, DECISIONS.md D8): cuerpo
         `{ "return": "web" | "app" | "app-link" }` (obligatorio; solo esa llave).
         La respuesta trae `url`, `binding` y `expiresAt`. El cliente guarda
         `binding` (en memoria o `sessionStorage`; nunca en la URL ni en logs),
@@ -1106,8 +1150,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Provider"
       requestBody:
-        required: false
-        description: Solo con bearer (obligatorio ahí). Con la cookie no se manda.
+        required: true
         content:
           application/json:
             schema:
@@ -1126,16 +1169,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [url]
+                required: [url, binding, expiresAt]
                 properties:
                   url: { type: string, format: uri }
                   binding:
                     type: string
-                    description: Solo con bearer. Secreto de 43 caracteres que se manda a `complete`.
+                    description: Secreto de 43 caracteres que se manda a `complete`.
                   expiresAt:
                     type: string
                     format: date-time
-                    description: Solo con bearer. Vence la solicitud (10 min).
+                    description: Vence la solicitud (10 min).
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1145,7 +1188,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "501":
-          description: Con bearer, solo si el servidor no tiene conexiones configuradas.
+          description: Solo si el servidor no tiene conexiones configuradas.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1188,7 +1231,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: Ya estaba conectada, o la sesión es la cookie del panel.
+          description: Ya estaba conectada.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1333,13 +1376,6 @@ components:
       type: http
       scheme: bearer
       description: Token de acceso opaco (43 caracteres base64url), 15 min.
-    panelCookie:
-      type: apiKey
-      in: cookie
-      name: __Host-yacayo-business
-      description: |
-        Cookie del panel web (8 h, mismo origen). Los métodos con efecto exigen
-        la cabecera Origin del panel.
 
   parameters:
     Id:
@@ -1430,6 +1466,7 @@ components:
                 - not_found
                 - method_not_allowed
                 - conflict
+                - clabe_taken
                 - otp_disabled
                 - payload_too_large
                 - unsupported_media_type
@@ -1437,6 +1474,8 @@ components:
                 - rate_limited
                 - not_implemented
                 - unavailable
+                - invalid_credentials
+                - password_login_disabled
             message: { type: string }
     Page:
       type: object
@@ -1521,7 +1560,7 @@ components:
       description: |
         `profile` y `bank` faltan para una operadora fija de la plataforma (sin
         cuenta propia, ADR 0017): no tiene perfil editable ni cuenta en pey.
-      required: [operatorId, businessId, phone, channel]
+      required: [operatorId, businessId, phone, channel, clientChannel]
       properties:
         operatorId: { type: string }
         businessId: { type: string }
@@ -1580,10 +1619,14 @@ components:
           type: string
           enum: [template, window]
           description: |
-            Cómo se le escribe al cliente por WhatsApp. `template`: hay plantilla
-            de invitación y el equipo puede escribirle primero. `window`: no hay
-            plantilla; el cliente tiene que escribir primero (ventana de 24 h).
-            Puede faltar en servidores anteriores: la app lo trata como `template`.
+            Cómo le llega la invitación al cliente (D26). `template`: hay una
+            plantilla de invitación aprobada configurada (`KAPSO_TEMPLATE_CITA`
+            o la de citas de hoy, `KAPSO_TEMPLATE_CITA_HOY`); la app no le pide
+            a la profesional que el cliente escriba primero. `window`: sin
+            plantilla de invitación, el cliente debe escribir al WhatsApp del
+            negocio para abrir la ventana de 24 h. Aun con `template`, una
+            invitación puede quedar pendiente (p. ej. solo hay plantilla de hoy
+            y la cita es otro día); el resultado del paso lo dice.
     PaymentStatus:
       type: string
       enum: [draft, offered, sending, pending, verified, expired, rejected, unknown, cancelled]
@@ -1645,12 +1688,13 @@ components:
         n: { type: integer, minimum: 1 }
         kind:
           type: string
-          enum: [charge, chargeNew, move, remind, attendance, patient, remember, event, message]
+          enum: [charge, chargeNew, move, remind, attendance, patient, remember, event, message, cancel]
           description: |
             `message`: texto de la operadora a un paciente; `summary` lleva el
             nombre del paciente y el texto exacto que se enviará.
             `move`: cambio de horario, pedido por el paciente (planes `patient`)
             o decidido por la operadora (planes `app`/`assistant`).
+            `cancel`: cancelar un cobro sin pagar (D24).
         summary:
           type: string
           description: Texto que la operadora aprueba; mismo que en WhatsApp.
@@ -1807,11 +1851,16 @@ components:
         su cita (con `planId` si quedó un plan «Mover cita» por aprobar; sin
         él, hay que escribirle). `move_released`: el cambio venció o se
         rechazó; la cita sigue igual y el paciente ya lo sabe.
-        `attendance_confirmed`: confirmó que viene. `patient_unreachable`: no se le
-        pudo escribir (no ha escrito en 24 h y no hay plantilla aprobada). Los
-        clientes deben ignorar
-        valores que no conozcan.
-      enum: [payment_sent, payment_failed, payment_unknown, patient_message, move_requested, move_released, attendance_confirmed, patient_unreachable]
+        `attendance_confirmed`: confirmó que viene. `patient_unreachable`: un
+        aviso automático (invitación a apartar, recordatorio, comprobante o
+        cambio de cita) no salió porque el paciente no ha escrito en las
+        últimas 24 horas y no hay plantilla aprobada para ese aviso; hay que
+        pedirle que escriba al WhatsApp del negocio. `payment_unanswered`: el
+        cobro CoDi venció sin pagarse y el cliente eligió «Pagar después», no
+        contestó al aviso de vencimiento ni a su único recordatorio, o ya pidió
+        el máximo de códigos nuevos; ella decide si recordarle, cancelarlo o
+        dejarlo (D29). Los clientes deben ignorar valores que no conozcan.
+      enum: [payment_sent, payment_failed, payment_unknown, patient_message, move_requested, move_released, attendance_confirmed, patient_unreachable, payment_unanswered]
     PushData:
       description: |
         `data` de cada push de Expo (el texto no lleva teléfonos ni CLABE).

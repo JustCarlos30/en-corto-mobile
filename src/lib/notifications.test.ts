@@ -114,7 +114,7 @@ describe("preferencias", () => {
 });
 
 describe("patient.alert", () => {
-  it("lee chargeId, kind y planId; ignora un kind desconocido sin tirar el aviso", () => {
+  it("lee chargeId, kind y planId; un kind nuevo se conserva y uno ilegible se descarta sin tirar el aviso", () => {
     expect(
       parsePushData({
         type: "patient.alert",
@@ -131,6 +131,9 @@ describe("patient.alert", () => {
     });
     expect(
       parsePushData({ type: "patient.alert", chargeId: "c1", kind: "nuevo" }),
+    ).toEqual({ type: "patient.alert", chargeId: "c1", kind: "nuevo" });
+    expect(
+      parsePushData({ type: "patient.alert", chargeId: "c1", kind: "<b>" }),
     ).toEqual({ type: "patient.alert", chargeId: "c1" });
     expect(
       parsePushData({ type: "patient.alert", kind: "payment_sent" }),

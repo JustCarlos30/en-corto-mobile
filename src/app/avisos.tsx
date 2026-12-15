@@ -15,10 +15,12 @@ import {
   alertText,
   needsAction,
   pendingFromRest,
+  unansweredActions,
 } from "../lib/alerts";
 import { formatDateTime, relativeAgo } from "../lib/format";
 import { sortPending } from "../lib/plans";
 import { alerts, useAlerts } from "../state/alerts";
+import { useVocab } from "../state/business";
 import { useAppEvents } from "../state/events";
 import { colors, radius, themed } from "../theme/tokens";
 import {
@@ -49,7 +51,10 @@ function AlertRow({ item }: { item: AlertItem }) {
     [item.chargeId],
   );
   const c = charge.data;
-  const text = alertText(item.kind, c?.patient.alias);
+  const v = useVocab();
+  const text = alertText(item.kind, c?.patient.alias, v.client);
+  const unanswered =
+    item.kind === "payment_unanswered" ? unansweredActions(c) : null;
   const who = c
     ? `${c.patient.alias} · cita ${formatDateTime(c.appointmentAt)}`
     : charge.loading
@@ -78,6 +83,37 @@ function AlertRow({ item }: { item: AlertItem }) {
       <Text style={ui.ink}>{who}</Text>
       <Text style={ui.ink2}>{text.hint}</Text>
       <Text style={ui.ink3}>{relativeAgo(item.at)}</Text>
+      {unanswered?.remindDraft ? (
+        <Button
+          label="Recordarle"
+          kind="secondary"
+          compact
+          hint="Deja el mensaje escrito en el chat; tú lo mandas"
+          onPress={() =>
+            router.push({
+              pathname: "/chat",
+              params: {
+                draft: unanswered.remindDraft as string,
+                t: String(Date.now()),
+              },
+            })
+          }
+        />
+      ) : null}
+      {unanswered?.cancel ? (
+        <Button
+          label="Cancelar cobro"
+          kind="ghost"
+          compact
+          hint="Te pide confirmar antes de cancelar"
+          onPress={() =>
+            router.push({
+              pathname: "/cobro/[id]",
+              params: { id: item.chargeId, cancelar: "1" },
+            })
+          }
+        />
+      ) : null}
       {canWrite && c?.patient.id ? (
         <Button
           label="Escribirle"
