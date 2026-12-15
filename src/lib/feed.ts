@@ -146,8 +146,8 @@ export function buildFeed({
   }
 
   for (const a of alerts) {
-    const t = alertText(a.kind);
     const c = byCharge.get(a.chargeId);
+    const t = alertText(a.kind, c?.patient.alias);
     items.push({
       id: `alert-${a.id}`,
       at: a.at,

@@ -57,6 +57,11 @@ const TEXT: Record<PatientAlertKind, AlertText> = {
     hint: "Venció o lo rechazaste. La cita sigue igual y ya se le dijo.",
     tone: "off",
   },
+  patient_unreachable: {
+    title: "No pude escribirle",
+    hint: "No te ha escrito en las últimas 24 horas. Pídele que mande un mensaje al WhatsApp del negocio.",
+    tone: "bad",
+  },
   attendance_confirmed: {
     title: "Confirmó que viene",
     hint: "No hace falta hacer nada.",
@@ -64,8 +69,16 @@ const TEXT: Record<PatientAlertKind, AlertText> = {
   },
 };
 
-export function alertText(kind: PatientAlertKind): AlertText {
-  return TEXT[kind];
+/** El texto del aviso; con el alias, «No pude escribirle a {alias}». */
+export function alertText(
+  kind: PatientAlertKind,
+  alias?: string | null,
+): AlertText {
+  const t = TEXT[kind];
+  const name = alias?.trim();
+  if (kind === "patient_unreachable" && name)
+    return { ...t, title: `No pude escribirle a ${name}` };
+  return t;
 }
 
 /** Avisos que piden que ella haga algo (se muestran primero). */
@@ -74,7 +87,8 @@ export function needsAction(kind: PatientAlertKind): boolean {
     kind === "move_requested" ||
     kind === "patient_message" ||
     kind === "payment_failed" ||
-    kind === "payment_unknown"
+    kind === "payment_unknown" ||
+    kind === "patient_unreachable"
   );
 }
 

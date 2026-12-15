@@ -12,7 +12,7 @@ import { useUnreadAlerts } from "../../state/alerts";
 import { loadBusinessKind } from "../../state/business";
 import { onboarding, useOnboardingPending } from "../../state/onboarding";
 import { colors, themed } from "../../theme/tokens";
-import { AppDrawer, EdgeSwipe } from "../../ui/AppDrawer";
+import { AppDrawer, useEdgeSwipe } from "../../ui/AppDrawer";
 import { Icon, type IconName } from "../../ui/Icon";
 import { DemoBanner } from "../../ui/rows";
 import { Text } from "../../ui/Text";
@@ -59,11 +59,13 @@ export default function TabsLayout() {
   useEffect(() => {
     if (welcome) router.replace("/bienvenida");
   }, [welcome]);
+  const edge = useEdgeSwipe();
   if (welcome || !checked) return null;
   const badgeFor = (name: TabName) => (name === "feed" ? unread : 0);
   return (
     <View
       style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}
+      {...edge}
     >
       <DemoBanner />
       <Tabs
@@ -106,7 +108,6 @@ export default function TabsLayout() {
         <Tabs.Screen name="index" options={{ href: null }} />
         <Tabs.Screen name="mas" options={{ href: null }} />
       </Tabs>
-      <EdgeSwipe />
       <AppDrawer />
     </View>
   );

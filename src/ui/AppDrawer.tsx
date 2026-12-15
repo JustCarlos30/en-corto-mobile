@@ -44,17 +44,30 @@ export function MenuButton() {
   );
 }
 
-/** Franja del borde izquierdo: deslizar a la derecha abre el menú. */
-export function EdgeSwipe() {
-  const pan = useRef(
+/** Un gesto que empieza en esta franja del borde puede abrir el menú. */
+export const EDGE_ZONE = 24;
+
+/** ¿Este movimiento es un deslizamiento horizontal desde el borde izquierdo? */
+export function isEdgeSwipe(g: { x0: number; dx: number; dy: number }) {
+  return g.x0 <= EDGE_ZONE && g.dx > 12 && Math.abs(g.dy) < g.dx / 2;
+}
+
+/**
+ * Deslizar a la derecha desde el borde izquierdo abre el menú. Los manejadores
+ * van en el contenedor de las pantallas (no en una franja encima): solo
+ * reclaman el gesto cuando ya es un deslizamiento horizontal, así que un toque
+ * o un scroll vertical en la primera columna llegan a su contenido. El borde
+ * también lo usa el gesto «atrás» de Android; el botón ☰ es el camino seguro.
+ */
+export function useEdgeSwipe() {
+  return useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => g.dx > 8 && Math.abs(g.dy) < 20,
+      onMoveShouldSetPanResponder: (_, g) => isEdgeSwipe(g),
       onPanResponderRelease: (_, g) => {
         if (g.dx > 40 || g.vx > 0.4) openDrawer();
       },
     }),
-  ).current;
-  return <View style={s.edge} {...pan.panHandlers} />;
+  ).current.panHandlers;
 }
 
 function Row({
@@ -274,7 +287,6 @@ const s = themed(() =>
       justifyContent: "center",
     },
     pressed: { backgroundColor: colors.surface2 },
-    edge: { position: "absolute", left: 0, top: 80, bottom: 80, width: 16 },
     scrim: {
       position: "absolute",
       left: 0,
