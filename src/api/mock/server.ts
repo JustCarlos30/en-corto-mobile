@@ -78,6 +78,8 @@ export interface MockOptions {
   patientScenario?: boolean;
   /** Mensajes a pacientes activados en el consultorio (false → 422). */
   messagesEnabled?: boolean;
+  /** Canal con el cliente que anuncia GET /me (omisión: `template`). */
+  clientChannel?: "template" | "window";
 }
 
 /** Un push como lo mandaría el worker por Expo (DECISIONS D5). */
@@ -363,6 +365,7 @@ export function createMockServer(opts: MockOptions) {
         canRetry: a.bank.status === "rechazada",
       },
       channel: "en-corto",
+      clientChannel: opts.clientChannel ?? "template",
     };
   }
 

@@ -1535,6 +1535,14 @@ components:
               type: boolean
               description: true solo con `rechazada`; habilita `POST /me/bank/retry`.
         channel: { type: string, enum: [en-corto, propio] }
+        clientChannel:
+          type: string
+          enum: [template, window]
+          description: |
+            Cómo se le escribe al cliente por WhatsApp. `template`: hay plantilla
+            de invitación y el equipo puede escribirle primero. `window`: no hay
+            plantilla; el cliente tiene que escribir primero (ventana de 24 h).
+            Puede faltar en servidores anteriores: la app lo trata como `template`.
     PaymentStatus:
       type: string
       enum: [draft, offered, sending, pending, verified, expired, rejected, unknown, cancelled]

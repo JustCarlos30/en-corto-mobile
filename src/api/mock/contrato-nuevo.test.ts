@@ -37,6 +37,19 @@ async function signIn(server: Server, phone = "5512345678") {
     );
 }
 
+describe("GET /me: clientChannel", () => {
+  it("por omisión «template»; el modo «window» se pide al crear el simulador", async () => {
+    const a = await signIn(fresh());
+    expect(
+      (await json<{ clientChannel: string }>(await a("/me"))).clientChannel,
+    ).toBe("template");
+    const b = await signIn(fresh({ clientChannel: "window" }));
+    expect(
+      (await json<{ clientChannel: string }>(await b("/me"))).clientChannel,
+    ).toBe("window");
+  });
+});
+
 type Req = Awaited<ReturnType<typeof signIn>>;
 type PlanOut = {
   id: string;

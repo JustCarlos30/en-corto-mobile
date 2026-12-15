@@ -922,6 +922,14 @@ export interface components {
             };
             /** @enum {string} */
             channel: "en-corto" | "propio";
+            /**
+             * @description Cómo se le escribe al cliente por WhatsApp. `template`: hay plantilla
+             *     de invitación y el equipo puede escribirle primero. `window`: no hay
+             *     plantilla; el cliente tiene que escribir primero (ventana de 24 h).
+             *     Puede faltar en servidores anteriores: la app lo trata como `template`.
+             * @enum {string}
+             */
+            clientChannel?: "template" | "window";
         };
         /** @enum {string} */
         PaymentStatus: "draft" | "offered" | "sending" | "pending" | "verified" | "expired" | "rejected" | "unknown" | "cancelled";

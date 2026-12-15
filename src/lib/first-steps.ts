@@ -8,10 +8,13 @@
 //    Mientras el banco revisa, el paso «espera»: no hay nada que ella haga.
 // 2. Agrega tu primer {cliente} — GET /patients trae al menos uno.
 // 3. Agenda y cobra tu primera cita — algún cobro ya aprobado (GET /charges).
-// 4. Pídele a tu {cliente} que te escriba por WhatsApp — la API no expone el
-//    último mensaje del cliente ni el número de WhatsApp del negocio; cuenta
-//    como hecho cuando algún cliente ya contestó por WhatsApp: eligió cómo
-//    pagar o pagó (un cobro en `sending`, `pending` o `verified`).
+// 4. Pídele a tu {cliente} que te escriba por WhatsApp — SOLO si GET /me dice
+//    `clientChannel: "window"` (sin plantilla de invitación; es un paso
+//    temporal mientras WhatsApp aprueba las plantillas). Con `template`, sin
+//    el dato o mientras carga, el paso no existe. La API no expone el último
+//    mensaje del cliente ni el número de WhatsApp del negocio; cuenta como
+//    hecho cuando algún cliente ya contestó por WhatsApp: eligió cómo pagar
+//    o pagó (un cobro en `sending`, `pending` o `verified`).
 // 5. Conecta tu calendario (opcional) — GET /connections, google-calendar activo.
 import type { AccountSignals } from "./account-signals";
 import type { AgentId } from "./agents";
@@ -66,9 +69,6 @@ export interface Checklist {
   settled: boolean;
 }
 
-export const WHATSAPP_WHY =
-  "WhatsApp solo deja que tu equipo le escriba si te escribió en las últimas 24 horas.";
-
 const state = (value: boolean | null): StepState =>
   value === null ? "unknown" : value ? "done" : "todo";
 
@@ -112,7 +112,25 @@ function bankStep(sig: AccountSignals): FirstStep {
   };
 }
 
-/** Los cinco pasos con su estado, y cuál sigue. */
+function whatsappStep(
+  sig: AccountSignals,
+  v: Pick<Vocab, "client" | "clients">,
+  who: string,
+): FirstStep {
+  return {
+    id: "whatsapp",
+    title: `Pídele a tu ${v.client} que te escriba por WhatsApp`,
+    detail: `Solo mientras WhatsApp aprueba las plantillas: el equipo puede escribirle si tu ${v.client} te escribió en las últimas 24 horas.`,
+    state: state(sig.charges === null ? null : sig.charges.answered),
+    optional: false,
+    agent: "recordatorio",
+    say: `Pídele a ${who} que te escriba por WhatsApp: así le puedo mandar su cobro y sus recordatorios.`,
+    actionLabel: `Ver mis ${v.clients}`,
+    action: { href: "/pacientes" },
+  };
+}
+
+/** Los pasos con su estado (cuatro, o cinco con el de WhatsApp), y cuál sigue. */
 export function firstSteps(
   sig: AccountSignals,
   v: Pick<Vocab, "client" | "clients">,
@@ -150,17 +168,7 @@ export function firstSteps(
           : "Agenda una cita mañana a las 10 y manda su cobro",
       },
     },
-    {
-      id: "whatsapp",
-      title: `Pídele a tu ${v.client} que te escriba por WhatsApp`,
-      detail: WHATSAPP_WHY,
-      state: state(sig.charges === null ? null : sig.charges.answered),
-      optional: false,
-      agent: "recordatorio",
-      say: `Pídele a ${who} que te escriba por WhatsApp: así le puedo mandar su cobro y sus recordatorios.`,
-      actionLabel: `Ver mis ${v.clients}`,
-      action: { href: "/pacientes" },
-    },
+    ...(sig.clientChannel === "window" ? [whatsappStep(sig, v, who)] : []),
     {
       id: "calendario",
       title: "Conecta tu calendario",

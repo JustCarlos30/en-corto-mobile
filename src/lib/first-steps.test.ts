@@ -26,6 +26,7 @@ const fresh: AccountSignals = {
   today: 0,
   calendar: false,
   bank: "pendiente",
+  clientChannel: "window",
 };
 const allDone: AccountSignals = {
   ...fresh,
@@ -160,6 +161,54 @@ describe("primeros pasos: el modelo", () => {
     expect(cardMode(half, DEFAULT_PREFS, false)).toBe("hidden");
     // Si ya se había visto sin terminar, un error al recargar no la esconde.
     expect(cardMode(half, DEFAULT_PREFS, false, true)).toBe("open");
+  });
+});
+
+describe("primeros pasos: el paso de WhatsApp solo sin plantilla", () => {
+  const ids = (sig: AccountSignals) =>
+    firstSteps(sig, v).steps.map((s) => s.id);
+  const replied = {
+    ...allDone,
+    charges: { any: true, approved: true, unpaid: 1, answered: false },
+  };
+
+  it("window: el paso existe, es obligatorio y dice que es temporal", () => {
+    const l = firstSteps(replied, v);
+    expect(ids(replied)).toContain("whatsapp");
+    expect(l.total).toBe(4);
+    expect(l.done).toBe(3);
+    expect(l.complete).toBe(false);
+    expect(l.next?.id).toBe("whatsapp");
+    expect(l.next?.detail).toMatch(
+      /^Solo mientras WhatsApp aprueba las plantillas/,
+    );
+    const ok = firstSteps(allDone, v);
+    expect(ok.complete).toBe(true);
+    expect(ok.done).toBe(4);
+  });
+
+  it("template: sin el paso, «N de 3», no es lo siguiente y completa sin él", () => {
+    const sig = { ...replied, clientChannel: "template" as const };
+    const l = firstSteps(sig, v);
+    expect(ids(sig)).toEqual(["cuenta", "cliente", "cita", "calendario"]);
+    expect(l.total).toBe(3);
+    expect(l.done).toBe(3);
+    expect(l.complete).toBe(true);
+    expect(l.next).toBeNull();
+    const fr = firstSteps({ ...fresh, clientChannel: "template" }, v);
+    expect(fr.total).toBe(3);
+    expect(fr.next?.id).toBe("cliente");
+    expect(fr.steps.some((s) => s.id === "whatsapp")).toBe(false);
+  });
+
+  it("ausente o cargando: igual que template, sin el paso ni bloquear", () => {
+    const sig = { ...replied, clientChannel: null };
+    const l = firstSteps(sig, v);
+    expect(ids(sig)).not.toContain("whatsapp");
+    expect(l.total).toBe(3);
+    expect(l.complete).toBe(true);
+    expect(l.next).toBeNull();
+    expect(firstSteps(UNKNOWN_SIGNALS, v).total).toBe(3);
   });
 });
 

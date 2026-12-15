@@ -8,8 +8,15 @@
 // - cobros: GET /charges?limit=50 (los más recientes);
 // - hoy: GET /agenda?day=<hoy en México>;
 // - calendario: GET /connections (google-calendar `active`);
-// - banco: GET /me → bank.status (sin `bank`: operadora fija, nada que hacer).
-import type { BankStatus, Charge, Connection, Patient } from "../api/types";
+// - banco: GET /me → bank.status (sin `bank`: operadora fija, nada que hacer);
+// - canal: GET /me → clientChannel (ausente o `template`: sin paso de WhatsApp).
+import type {
+  BankStatus,
+  Charge,
+  ClientChannel,
+  Connection,
+  Patient,
+} from "../api/types";
 
 /** Lo mínimo de un useApi: datos, error y si sigue la primera carga. */
 export interface Loaded<T> {
@@ -99,6 +106,12 @@ export interface AccountSignals {
   calendar: boolean | null;
   /** Estado de la CLABE; "none" si la cuenta no tiene banco propio. */
   bank: BankStatus | "none" | null;
+  /**
+   * GET /me → clientChannel. `window`: sin plantilla, el cliente escribe
+   * primero (solo entonces hay paso de WhatsApp). `template`, ausente o aún
+   * cargando: null/«template», sin ese paso.
+   */
+  clientChannel: ClientChannel | null;
 }
 
 export const UNKNOWN_SIGNALS: AccountSignals = {
@@ -108,4 +121,5 @@ export const UNKNOWN_SIGNALS: AccountSignals = {
   today: null,
   calendar: null,
   bank: null,
+  clientChannel: null,
 };

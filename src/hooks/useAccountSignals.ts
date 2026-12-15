@@ -98,6 +98,7 @@ export function useAccountSignals(pending: number | null): AccountData {
     today: todayItems ? unchargedToday(todayItems) : null,
     calendar: connItems ? calendarConnected(connItems) : null,
     bank: meData ? (meData.bank?.status ?? "none") : null,
+    clientChannel: meData ? (meData.clientChannel ?? "template") : null,
   };
 
   return { signals, operatorId: me.data?.operatorId ?? null, reload };
