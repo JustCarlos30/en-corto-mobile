@@ -1,8 +1,11 @@
-// «Lo que ha hecho tu equipo»: se abre tocando al equipo arriba del chat. Cada
-// plan con sus pasos (cada paso con el agente que lo propuso y cómo quedó) y
-// cada pago que confirmó El Banco, lo más reciente primero. Sale de /plans y
-// /payments: el backend no tiene un historial de tareas aparte (lib/team.ts).
-import { router } from "expo-router";
+// «Actividad del equipo»: se abre tocando al agente arriba del chat o desde el
+// menú. Arriba, lo que está corriendo o esperando ahora (lib/activity.ts: la
+// respuesta en curso, lo por aprobar, los cobros que esperan al banco y los
+// recordatorios programados). Abajo, cada plan con sus pasos (cada paso con el
+// agente que lo propuso y cómo quedó) y cada pago que confirmó El Banco, lo más
+// reciente primero. Sale de /plans, /charges y /payments: el backend no tiene
+// un historial de tareas aparte (lib/team.ts).
+import { router, useIsFocused } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   FlatList,
@@ -13,6 +16,12 @@ import {
 } from "react-native";
 import { useActivity } from "../hooks/useActivity";
 import { useNow } from "../hooks/useApi";
+import {
+  LIVE_LABEL,
+  type LiveItem,
+  type LiveState,
+  runningNow,
+} from "../lib/activity";
 import { type AgentId, agentById } from "../lib/agents";
 import { addDays } from "../lib/finance";
 import { formatDateTime, mxDay, relativeAgo } from "../lib/format";
@@ -23,10 +32,51 @@ import {
   TEAM_ORDER,
   teamHistory,
 } from "../lib/team";
+import { useTeamLive } from "../state/team-live";
 import { colors, radius, themed } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { Card, Chip, Empty, ErrorBox, Loading, Title, ui } from "../ui/kit";
+import { LiveAgent } from "../ui/LiveAgent";
 import { Text } from "../ui/Text";
+
+const LIVE_TONE: Record<LiveState, "ok" | "wait" | "bad" | "off"> = {
+  "en-curso": "wait",
+  "esperando-tu-si": "wait",
+  "esperando-al-banco": "wait",
+  programado: "off",
+  hecho: "ok",
+  "no-se-pudo": "bad",
+};
+
+function LiveRow({ item, paused }: { item: LiveItem; paused: boolean }) {
+  const open = () => {
+    if (item.chargeId) router.push(`/cobro/${item.chargeId}`);
+    else if (item.planId)
+      router.push({ pathname: "/planes", params: { plan: item.planId } });
+    else router.navigate("/chat");
+  };
+  const name = agentById(item.agent).name;
+  return (
+    <Pressable
+      onPress={open}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}: ${item.text}. ${LIVE_LABEL[item.state]}`}
+      style={({ pressed }) => [s.live, pressed && s.livePressed]}
+    >
+      <LiveAgent
+        id={item.agent}
+        size={34}
+        motion={item.state === "en-curso" ? "working" : "idle"}
+        paused={paused}
+      />
+      <View style={ui.grow}>
+        <Text style={s.agent}>{name}</Text>
+        <Text style={s.taskText}>{item.text}</Text>
+      </View>
+      <Chip label={LIVE_LABEL[item.state]} tone={LIVE_TONE[item.state]} />
+    </Pressable>
+  );
+}
 
 const TONE: Record<HistoryStatus, "ok" | "wait" | "bad" | "off"> = {
   done: "ok",
@@ -76,6 +126,17 @@ export default function Historial() {
   const from = addDays(mxDay(new Date(now)), -90);
   const data = useActivity({ from });
   const [agent, setAgent] = useState<AgentId | null>(null);
+  const { answering } = useTeamLive();
+  const focused = useIsFocused();
+  const live = useMemo(
+    () =>
+      runningNow({
+        answering,
+        plans: data.data?.plans ?? [],
+        charges: data.data?.charges ?? [],
+      }),
+    [answering, data.data],
+  );
 
   const history = useMemo(
     () => (data.data ? teamHistory(data.data.plans, data.data.payments) : []),
@@ -90,9 +151,28 @@ export default function Historial() {
 
   const header = (
     <View>
-      <Title sub="Cada tarea con quién la hizo y cómo quedó. Lo más reciente primero.">
-        Lo que ha hecho tu equipo
+      <Title sub="Lo que tu equipo está haciendo ahora y todo lo que ha hecho.">
+        Actividad del equipo
       </Title>
+      <Text style={s.h2} accessibilityRole="header">
+        Ahora mismo
+      </Text>
+      {data.data ? (
+        live.length > 0 ? (
+          <View style={s.liveList}>
+            {live.map((it) => (
+              <LiveRow key={it.key} item={it} paused={!focused} />
+            ))}
+          </View>
+        ) : (
+          <Text style={s.calm}>
+            Nada corriendo ni esperando. Cuando le pidas algo, aquí lo ves.
+          </Text>
+        )
+      ) : null}
+      <Text style={[s.h2, s.h2Gap]} accessibilityRole="header">
+        Lo que ha hecho
+      </Text>
       <View style={s.team} accessibilityRole="tablist">
         {TEAM_ORDER.map((id) => {
           const on = agent === id;
@@ -168,6 +248,32 @@ export default function Historial() {
 
 const s = themed(() =>
   StyleSheet.create({
+    h2: {
+      color: colors.ink,
+      fontSize: 18,
+      fontWeight: "700",
+      marginBottom: 10,
+    },
+    h2Gap: { marginTop: 24 },
+    liveList: {
+      borderRadius: radius.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.surface,
+      overflow: "hidden",
+    },
+    live: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      minHeight: 64,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
+    },
+    livePressed: { backgroundColor: colors.surface2 },
+    calm: { color: colors.ink3, fontSize: 14, lineHeight: 20 },
     team: {
       flexDirection: "row",
       flexWrap: "wrap",
