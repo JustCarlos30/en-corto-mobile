@@ -183,6 +183,63 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /auth/methods:
+    get:
+      operationId: authMethods
+      tags: [auth]
+      summary: Formas de entrar que acepta este servidor.
+      security: []
+      responses:
+        "200":
+          description: Formas de entrar disponibles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [google, password]
+                properties:
+                  google: { type: boolean }
+                  password: { type: boolean }
+  /auth/password:
+    post:
+      operationId: passwordLogin
+      tags: [auth]
+      summary: Entrar con correo y contraseña (cuentas de prueba).
+      description: |
+        Solo si `GET /auth/methods` dice `password: true`; si no, 404
+        `password_login_disabled`. Devuelve el mismo par de tokens que
+        `POST /auth/google/exchange` (alcance `operator` o `signup`).
+        Credenciales incorrectas: 401 `invalid_credentials`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+                deviceLabel: { type: string, maxLength: 60 }
+      responses:
+        "200":
+          description: Sesión abierta.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "401":
+          description: Correo o contraseña incorrectos (`invalid_credentials`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: La entrada con contraseña no está activa (`password_login_disabled`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/RateLimited" }
   /auth/refresh:
     post:
       operationId: refreshSession

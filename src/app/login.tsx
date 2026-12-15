@@ -14,7 +14,9 @@ import { useAuth } from "../state/auth";
 import { localStore } from "../state/local";
 import { colors } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
+import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { ErrorBox, ui } from "../ui/kit";
+import { PasswordLoginForm } from "../ui/PasswordLoginForm";
 import { DemoBanner } from "../ui/rows";
 import { Text } from "../ui/Text";
 
@@ -28,7 +30,13 @@ function GoogleMark() {
 }
 
 export default function Login() {
-  const { signInWithGoogle, handleLoginReturn, endedBy } = useAuth();
+  const {
+    signInWithGoogle,
+    signInWithPassword,
+    handleLoginReturn,
+    endedBy,
+    methods,
+  } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{
     code?: string;
@@ -37,6 +45,7 @@ export default function Login() {
   }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [withEmail, setWithEmail] = useState(false);
 
   const run = useCallback(async (p: Promise<GoogleLoginOutcome>) => {
     setBusy(true);
@@ -56,6 +65,19 @@ export default function Login() {
     setError(null);
     run(handleLoginReturn(parseLoginParams({ code, error: errorParam })));
   }, [code, errorParam, handleLoginReturn, router, run]);
+
+  // Entrar con correo: mientras dura, ningún otro botón de entrada responde.
+  const submitPassword = useCallback(
+    async (email: string, password: string) => {
+      setError(null);
+      setBusy(true);
+      const r = await signInWithPassword(email, password);
+      // `ok`: el layout cambia de pantalla según el alcance (signup u operator).
+      if (r.kind !== "ok") setBusy(false);
+      return r;
+    },
+    [signInWithPassword],
+  );
 
   const start = (demo?: "operator" | "signup" | GoogleLoginError) => {
     setError(null);
@@ -86,72 +108,92 @@ export default function Login() {
   return (
     <SafeAreaView style={ui.page}>
       <DemoBanner />
-      <ScrollView contentContainerStyle={s.wrap}>
-        <View style={s.brandRow}>
-          <AgentAvatar id="en-corto" size={56} />
-          <View style={s.wordmark}>
-            <Text style={s.brand}>En Corto</Text>
-            <View style={s.dot} />
-          </View>
-        </View>
-
-        <View style={s.hero}>
-          <Text style={s.title} accessibilityRole="header">
-            {LOGIN_COPY.title}
-          </Text>
-          <Text style={s.lead}>{LOGIN_COPY.lead}</Text>
-        </View>
-
-        {endedBy === "expired" && !error ? (
-          <Text style={s.note} accessibilityLiveRegion="polite">
-            Tu sesión terminó. Entra de nuevo con Google.
-          </Text>
-        ) : null}
-
-        {error ? <ErrorBox message={error} /> : null}
-        <Pressable
-          onPress={() => start()}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityLabel={LOGIN_COPY.cta}
-          accessibilityState={{ disabled: busy, busy }}
-          style={({ pressed }) => [
-            s.cta,
-            busy && s.ctaOff,
-            pressed && !busy && s.ctaPressed,
-          ]}
+      <KeyboardScreen style={ui.grow}>
+        <ScrollView
+          contentContainerStyle={s.wrap}
+          keyboardShouldPersistTaps="handled"
         >
-          <GoogleMark />
-          <Text style={s.ctaText}>{busy ? "Entrando…" : LOGIN_COPY.cta}</Text>
-        </Pressable>
-        <Text style={s.hint}>{LOGIN_COPY.hint}</Text>
-        <Pressable
-          onPress={() => router.push("/intro")}
-          accessibilityRole="link"
-          accessibilityLabel="¿Qué es En Corto? Ver la presentación"
-          style={({ pressed }) => [s.what, pressed && s.ctaPressed]}
-        >
-          <Text style={s.whatText}>¿Qué es En Corto?</Text>
-        </Pressable>
-
-        {API_MOCK ? (
-          <View style={s.demo}>
-            <Text style={s.demoTitle}>Demo</Text>
-            <DemoLink
-              label="Ver el alta (cuenta nueva)"
-              a11y="Demo: cuenta nueva"
-              disabled={busy}
-              onPress={() => start("signup")}
-            />
-            <DemoLink
-              label="Ver un error (sin acceso)"
-              a11y="Demo: cuenta sin acceso"
-              disabled={busy}
-              onPress={() => start("no-vinculada")}
-            />
+          <View style={s.brandRow}>
+            <AgentAvatar id="en-corto" size={56} />
+            <View style={s.wordmark}>
+              <Text style={s.brand}>En Corto</Text>
+              <View style={s.dot} />
+            </View>
           </View>
-        ) : null}
-      </ScrollView>
+
+          <View style={s.hero}>
+            <Text style={s.title} accessibilityRole="header">
+              {LOGIN_COPY.title}
+            </Text>
+            <Text style={s.lead}>{LOGIN_COPY.lead}</Text>
+          </View>
+
+          {endedBy === "expired" && !error ? (
+            <Text style={s.note} accessibilityLiveRegion="polite">
+              Tu sesión terminó. Entra de nuevo con Google.
+            </Text>
+          ) : null}
+
+          {error ? <ErrorBox message={error} /> : null}
+          <Pressable
+            onPress={() => start()}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={LOGIN_COPY.cta}
+            accessibilityState={{ disabled: busy, busy }}
+            style={({ pressed }) => [
+              s.cta,
+              busy && s.ctaOff,
+              pressed && !busy && s.ctaPressed,
+            ]}
+          >
+            <GoogleMark />
+            <Text style={s.ctaText}>{busy ? "Entrando…" : LOGIN_COPY.cta}</Text>
+          </Pressable>
+          <Text style={s.hint}>{LOGIN_COPY.hint}</Text>
+          {methods.password ? (
+            withEmail ? (
+              <PasswordLoginForm busy={busy} onSubmit={submitPassword} />
+            ) : (
+              <Pressable
+                onPress={() => setWithEmail(true)}
+                disabled={busy}
+                accessibilityRole="link"
+                accessibilityLabel="Entrar con correo"
+                style={({ pressed }) => [s.what, pressed && s.ctaPressed]}
+              >
+                <Text style={s.whatText}>Entrar con correo</Text>
+              </Pressable>
+            )
+          ) : null}
+          <Pressable
+            onPress={() => router.push("/intro")}
+            accessibilityRole="link"
+            accessibilityLabel="¿Qué es En Corto? Ver la presentación"
+            style={({ pressed }) => [s.what, pressed && s.ctaPressed]}
+          >
+            <Text style={s.whatText}>¿Qué es En Corto?</Text>
+          </Pressable>
+
+          {API_MOCK ? (
+            <View style={s.demo}>
+              <Text style={s.demoTitle}>Demo</Text>
+              <DemoLink
+                label="Ver el alta (cuenta nueva)"
+                a11y="Demo: cuenta nueva"
+                disabled={busy}
+                onPress={() => start("signup")}
+              />
+              <DemoLink
+                label="Ver un error (sin acceso)"
+                a11y="Demo: cuenta sin acceso"
+                disabled={busy}
+                onPress={() => start("no-vinculada")}
+              />
+            </View>
+          ) : null}
+        </ScrollView>
+      </KeyboardScreen>
     </SafeAreaView>
   );
 }

@@ -229,6 +229,10 @@ const ATTENDANCE_DONE: Record<Charge["attendance"], string> = {
   cancelled: "canceló",
 };
 
+/** Credencial de demostración de «Entrar con correo» (no es de nadie). */
+export const DEMO_EMAIL = "demo@example.com";
+export const DEMO_PASSWORD = "demo-demo";
+
 export function createMockServer(opts: MockOptions) {
   const now = opts.now ?? Date.now;
   const latency = opts.latency ?? 250;
@@ -1155,28 +1159,7 @@ export function createMockServer(opts: MockOptions) {
   route("POST", "/auth/otp", "public", otpDisabled);
   route("POST", "/auth/otp/verify", "public", otpDisabled);
 
-  route("POST", "/auth/google/exchange", "public", ({ body }) => {
-    const b = (body ?? {}) as {
-      code?: unknown;
-      verifier?: unknown;
-      deviceLabel?: unknown;
-    };
-    const label = typeof b.deviceLabel === "string" ? b.deviceLabel : "";
-    if (
-      typeof b.code !== "string" ||
-      !/^[A-Za-z0-9_-]{43}$/.test(b.code) ||
-      typeof b.verifier !== "string" ||
-      !/^[A-Za-z0-9._~-]{43,128}$/.test(b.verifier) ||
-      label.length > 60
-    ) {
-      return err(400, "bad_request", "Revisa el código y el verificador.");
-    }
-    // Un código sirve una vez (como en el servidor real); el verificador solo
-    // se valida de forma, no contra el challenge.
-    const phone = googleCodes.get(b.code);
-    googleCodes.delete(b.code);
-    if (!phone)
-      return err(401, "unauthorized", "El código no es válido o ya se usó.");
+  function openSession(phone: string, label: string): Reply {
     const a = account(phone);
     const s: MockSession = {
       id: `s-${++ids}`,
@@ -1203,6 +1186,57 @@ export function createMockServer(opts: MockOptions) {
       });
     }
     return ok(issue(s.id));
+  }
+
+  // Entrar con correo y contraseña (cuentas de prueba). Una sola credencial de
+  // demostración; cualquier otra es 401, como en el servidor.
+  route("GET", "/auth/methods", "public", () =>
+    ok({ google: true, password: true }),
+  );
+  route("POST", "/auth/password", "public", ({ body }) => {
+    const b = (body ?? {}) as {
+      email?: unknown;
+      password?: unknown;
+      deviceLabel?: unknown;
+    };
+    const label = typeof b.deviceLabel === "string" ? b.deviceLabel : "";
+    if (
+      typeof b.email !== "string" ||
+      typeof b.password !== "string" ||
+      label.length > 60
+    )
+      return err(400, "bad_request", "Revisa el correo y la contraseña.");
+    if (
+      b.email.trim().toLowerCase() !== DEMO_EMAIL ||
+      b.password !== DEMO_PASSWORD
+    )
+      return err(401, "unauthorized", "Correo o contraseña incorrectos.");
+    return openSession("5512345678", label);
+  });
+
+  route("POST", "/auth/google/exchange", "public", ({ body }) => {
+    const b = (body ?? {}) as {
+      code?: unknown;
+      verifier?: unknown;
+      deviceLabel?: unknown;
+    };
+    const label = typeof b.deviceLabel === "string" ? b.deviceLabel : "";
+    if (
+      typeof b.code !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(b.code) ||
+      typeof b.verifier !== "string" ||
+      !/^[A-Za-z0-9._~-]{43,128}$/.test(b.verifier) ||
+      label.length > 60
+    ) {
+      return err(400, "bad_request", "Revisa el código y el verificador.");
+    }
+    // Un código sirve una vez (como en el servidor real); el verificador solo
+    // se valida de forma, no contra el challenge.
+    const phone = googleCodes.get(b.code);
+    googleCodes.delete(b.code);
+    if (!phone)
+      return err(401, "unauthorized", "El código no es válido o ya se usó.");
+    return openSession(phone, label);
   });
 
   route("POST", "/auth/refresh", "public", ({ body }) => {
