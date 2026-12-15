@@ -48,7 +48,9 @@ function setup(now = () => Date.now()) {
 
 async function login(s: ReturnType<typeof setup>, phone = "5512345678") {
   const pair = await call(
-    s.api.POST("/auth/otp/verify", { body: { phone, code: "123456" } }),
+    s.api.POST("/auth/google/exchange", {
+      body: { code: s.server.googleCode(phone), verifier: "V".repeat(43) },
+    }),
   );
   await s.session.accept(pair);
   return pair;
@@ -70,10 +72,12 @@ describe("sesión", () => {
   it("las rutas públicas no llevan bearer ni intentan refresh", async () => {
     const s = setup();
     const res = await call(
-      s.api.POST("/auth/otp", { body: { phone: "5512345678" } }),
+      s.api.POST("/auth/google/exchange", {
+        body: { code: s.server.googleCode(), verifier: "V".repeat(43) },
+      }),
     );
-    expect(res.testCode).toBe("123456");
-    expect(s.calls).toEqual(["POST /auth/otp"]);
+    expect(res.scope).toBe("operator");
+    expect(s.calls).toEqual(["POST /auth/google/exchange"]);
   });
 
   it("rota el par cuando el access está por vencer", async () => {

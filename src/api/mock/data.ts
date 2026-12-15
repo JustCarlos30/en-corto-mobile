@@ -12,7 +12,6 @@ import type {
   Plan,
 } from "../types";
 
-export const DEMO_CODE = "123456";
 export const PRICE = 55_000;
 export const DEPOSIT = 20_000;
 

@@ -1,4 +1,6 @@
+import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";
+import * as WebBrowser from "expo-web-browser";
 import {
   createContext,
   type ReactNode,
@@ -7,9 +9,17 @@ import {
   useMemo,
   useState,
 } from "react";
-import { api, session } from "../api/client";
+import { api, mockControls, session } from "../api/client";
+import { API_ORIGIN } from "../api/config";
 import { call } from "../api/errors";
 import type { SessionState } from "../api/session";
+import {
+  createGoogleLogin,
+  type GoogleLoginError,
+  type GoogleLoginOutcome,
+  LOGIN_RETURN_URL,
+  type LoginReturn,
+} from "../lib/google-login";
 
 export type AuthStatus = "booting" | "anonymous" | "signup" | "operator";
 
@@ -17,14 +27,50 @@ interface AuthValue {
   status: AuthStatus;
   /** Por qué se cerró la sesión (para explicarlo en el login). */
   endedBy?: "expired" | "logout";
-  requestCode(
-    phone: string,
-  ): Promise<{ resendAfterSeconds: number; testCode?: string }>;
-  verifyCode(phone: string, code: string): Promise<void>;
+  /** Abre Google en el navegador del sistema. En demo no hay navegador: `demo` elige el resultado. */
+  signInWithGoogle(
+    demo?: "operator" | "signup" | GoogleLoginError,
+  ): Promise<GoogleLoginOutcome>;
+  /** El regreso `encorto://login?...` llegó por un enlace y no por el navegador. */
+  handleLoginReturn(r: LoginReturn): Promise<GoogleLoginOutcome>;
   /** Tras confirmar el alta: rota el par para recibir el alcance `operator`. */
   refreshScope(): Promise<void>;
   logout(): Promise<void>;
 }
+
+let demoChoice: "operator" | "signup" | GoogleLoginError = "operator";
+
+const googleLogin = createGoogleLogin({
+  origin: API_ORIGIN,
+  randomBytes: (n) => Crypto.getRandomBytes(n),
+  async sha256(data) {
+    const bytes = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) bytes[i] = data.charCodeAt(i) & 0x7f;
+    return new Uint8Array(
+      await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, bytes),
+    );
+  },
+  async openAuth(url) {
+    // Demo (también en web): sin navegador; la API simulada responde como Google.
+    // El Entrar con Google real en web queda fuera de alcance.
+    if (mockControls) return mockControls.googleReturn(demoChoice);
+    const r = await WebBrowser.openAuthSessionAsync(url, LOGIN_RETURN_URL);
+    return r.type === "success" ? r.url : null;
+  },
+  async exchange(code, verifier) {
+    const label = [Device.manufacturer, Device.modelName]
+      .filter(Boolean)
+      .join(" ")
+      .slice(0, 60);
+    const pair = await call(
+      api.POST("/auth/google/exchange", {
+        body: { code, verifier, ...(label ? { deviceLabel: label } : {}) },
+      }),
+    );
+    await session.accept(pair);
+    // El layout cambia de pantalla según el alcance (signup u operator).
+  },
+});
 
 const AuthContext = createContext<AuthValue | null>(null);
 
@@ -60,21 +106,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthValue>(
     () => ({
       ...state,
-      async requestCode(phone) {
-        return call(api.POST("/auth/otp", { body: { phone } }));
+      signInWithGoogle(demo = "operator") {
+        demoChoice = demo;
+        return googleLogin.start();
       },
-      async verifyCode(phone, code) {
-        const label = [Device.manufacturer, Device.modelName]
-          .filter(Boolean)
-          .join(" ")
-          .slice(0, 60);
-        const pair = await call(
-          api.POST("/auth/otp/verify", {
-            body: { phone, code, ...(label ? { deviceLabel: label } : {}) },
-          }),
-        );
-        await session.accept(pair);
-      },
+      handleLoginReturn: (r) => googleLogin.handleReturn(r),
       async refreshScope() {
         await session.refresh();
       },
