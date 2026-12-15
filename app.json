@@ -8,7 +8,8 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0e0f0c",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "mx.encorto.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +18,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "mx.encorto.app"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -30,7 +32,9 @@
       [
         "expo-notifications",
         {
-          "color": "#c8f135"
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#c8f135",
+          "defaultChannel": "pagos"
         }
       ]
     ],
