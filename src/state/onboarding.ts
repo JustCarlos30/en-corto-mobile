@@ -1,37 +1,13 @@
-// La bienvenida (cuenta bancaria y calendario) se ofrece una vez, justo después
-// del alta, y solo mientras la app siga abierta: es opcional y todo lo que hay
-// ahí también está en Ajustes. Por eso basta una bandera en memoria.
+// La bienvenida («Listo») después del alta, una sola vez por cuenta. La marca
+// se guarda en el teléfono (lib/welcome.ts): sobrevive a cerrar la app.
 import { useSyncExternalStore } from "react";
+import { createWelcome } from "../lib/welcome";
+import { localStore } from "./local";
 
-let pending = false;
-const listeners = new Set<() => void>();
-const emit = () => {
-  for (const l of listeners) l();
-};
+export const onboarding = createWelcome(localStore);
 
-export const onboarding = {
-  /** Acaba de confirmarse el alta: ofrecer los dos pasos. */
-  offer() {
-    pending = true;
-    emit();
-  },
-  finish() {
-    pending = false;
-    emit();
-  },
-  isPending: () => pending,
-  subscribe(l: () => void) {
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
-  },
-};
+const isPending = () => onboarding.pending() !== null;
 
 export function useOnboardingPending(): boolean {
-  return useSyncExternalStore(
-    onboarding.subscribe,
-    onboarding.isPending,
-    onboarding.isPending,
-  );
+  return useSyncExternalStore(onboarding.subscribe, isPending, isPending);
 }

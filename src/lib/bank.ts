@@ -81,3 +81,62 @@ export function retryErrorMessage(status: number, fallback: string): string {
     return "Esta cuenta ya no se puede reintentar. Actualizamos su estado.";
   return fallback;
 }
+
+// --- La línea de estado de la CLABE ------------------------------------------
+// Es la ÚNICA forma de decir el estado de la CLABE en toda la app (Listo,
+// Conectores, Ajustes): «CLABE •••• 7198 · Activándose» y, debajo, cuándo se
+// activa y a dónde entran los cobros mientras. Mientras pey/Banxico no la
+// activan (hasta 5 días hábiles), los cobros CoDi entran a la cuenta de la
+// plataforma.
+
+export const BANK_COPY = {
+  activating: "Activándose",
+  active: "Activa",
+  rejected: "Rechazada",
+  activatingNote:
+    "Banxico la activa en hasta 5 días hábiles. Mientras, tus cobros entran a la cuenta de En Corto.",
+} as const;
+
+export interface BankLine {
+  /** «CLABE •••• 7198». */
+  clabe: string;
+  /** Lo que va en el chip: «Activándose», «Activa» o «Rechazada». */
+  label: string;
+  tone: BankTone;
+  /** La línea completa, tal cual se lee: «CLABE •••• 7198 · Activándose». */
+  text: string;
+  /** La segunda línea (solo mientras se activa). */
+  note?: string;
+  /** Rechazada: la frase del banco (el texto de error de siempre). */
+  error?: string;
+  canRetry: boolean;
+  suggestFix: boolean;
+}
+
+export function bankLine(bank: BankInfo, clabeMasked: string): BankLine {
+  const v = bankView(bank);
+  const clabe = `CLABE ${clabeMasked}`;
+  const base = { clabe, canRetry: v.canRetry, suggestFix: v.suggestFix };
+  if (v.status === "activa")
+    return {
+      ...base,
+      label: BANK_COPY.active,
+      tone: "ok",
+      text: `${clabe} · ${BANK_COPY.active}`,
+    };
+  if (v.status === "rechazada")
+    return {
+      ...base,
+      label: BANK_COPY.rejected,
+      tone: "bad",
+      text: `${clabe} · ${BANK_COPY.rejected}`,
+      error: v.message,
+    };
+  return {
+    ...base,
+    label: BANK_COPY.activating,
+    tone: "wait",
+    text: `${clabe} · ${BANK_COPY.activating}`,
+    note: BANK_COPY.activatingNote,
+  };
+}
