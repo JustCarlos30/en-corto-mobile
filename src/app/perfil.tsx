@@ -5,13 +5,13 @@ import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { call, errorMessage } from "../api/errors";
-import type { Me } from "../api/types";
 import { useApi } from "../hooks/useApi";
-import { pesosInput } from "../lib/format";
 import {
   emptyProfileForm,
   type ProfileErrors,
   type ProfileForm,
+  profileForm,
+  profilePatch,
   validateProfileForm,
 } from "../lib/profile";
 import { colors, themed } from "../theme/tokens";
@@ -19,20 +19,6 @@ import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
 import { ProfileFields } from "../ui/ProfileFields";
 import { Text } from "../ui/Text";
-
-type Profile = NonNullable<Me["profile"]>;
-
-function toForm(p: Profile): ProfileForm {
-  return {
-    name: p.name,
-    clinic: p.clinic,
-    specialty: p.specialty ?? "",
-    price: pesosInput(p.priceMinor),
-    deposit: p.depositMinor ? pesosInput(p.depositMinor) : "",
-    clabe: "",
-    holder: p.holder,
-  };
-}
 
 export default function Perfil() {
   const me = useApi(() => call(api.GET("/me")), []);
@@ -42,7 +28,7 @@ export default function Perfil() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (me.data?.profile) setForm(toForm(me.data.profile));
+    if (me.data?.profile) setForm(profileForm(me.data.profile));
   }, [me.data]);
 
   async function save() {
@@ -54,16 +40,7 @@ export default function Perfil() {
       return;
     }
     setErrors({});
-    const n = v.values;
-    const body: Record<string, unknown> = {};
-    if (n.name !== p.name) body.name = n.name;
-    if (n.clinic !== p.clinic) body.clinic = n.clinic;
-    if ((n.specialty ?? "") !== (p.specialty ?? ""))
-      body.specialty = n.specialty ?? null;
-    if (n.priceMinor !== p.priceMinor) body.priceMinor = n.priceMinor;
-    if (n.depositMinor !== p.depositMinor) body.depositMinor = n.depositMinor;
-    if (n.clabe) body.clabe = n.clabe;
-    if (n.holder !== p.holder) body.holder = n.holder;
+    const body = profilePatch(v.values, p);
     if (Object.keys(body).length === 0) {
       router.back();
       return;

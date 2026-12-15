@@ -1,5 +1,5 @@
 // El alta, un paso por pantalla: nombre, tipo de negocio, nombre del negocio,
-// precio, CLABE y titular, y al final la revisión. Cada pregunta dice por qué
+// precio, anticipo, CLABE y titular, y al final la revisión. Cada pregunta dice por qué
 // se pide. Por dentro es el mismo formulario de siempre
 // (lib/profile.ts): la misma validación por campo (CLABE con dígito de control)
 // y el mismo PUT /signup/draft → POST /signup/confirm. Aquí solo vive la lógica
@@ -12,6 +12,14 @@ import {
   vocab,
 } from "./business";
 import { checkClabe, normalizeClabe } from "./clabe";
+import {
+  type DepositChoice,
+  type DepositMode,
+  depositBody,
+  depositSummary,
+  depositValues,
+  emptyDeposit,
+} from "./deposit";
 import { formatMoney, parsePesos } from "./format";
 import {
   emptyProfileForm,
@@ -19,7 +27,14 @@ import {
   validateProfileForm,
 } from "./profile";
 
-export type StepId = "name" | "kind" | "clinic" | "price" | "clabe" | "holder";
+export type StepId =
+  | "name"
+  | "kind"
+  | "clinic"
+  | "price"
+  | "deposit"
+  | "clabe"
+  | "holder";
 export type Screen = StepId | "review";
 
 export const STEPS: readonly StepId[] = [
@@ -27,6 +42,7 @@ export const STEPS: readonly StepId[] = [
   "kind",
   "clinic",
   "price",
+  "deposit",
   "clabe",
   "holder",
 ];
@@ -34,9 +50,9 @@ export const STEPS: readonly StepId[] = [
 export const TOTAL_STEPS = STEPS.length;
 
 /**
- * Lo que se pide en el alta. El anticipo no se pide (va en 0, el valor por
- * omisión del contrato) y se pone después en Ajustes. El precio sí: el
- * contrato lo exige (`priceMinor`, de 100 a 10,000,000, sin valor por omisión).
+ * Lo que se pide en el alta. El precio lo exige el contrato (`priceMinor`, de
+ * 100 a 10,000,000). El anticipo se pregunta una vez, justo después del
+ * precio: ninguno, un porcentaje o una cantidad fija (lib/deposit.ts).
  */
 export interface SignupForm {
   name: string;
@@ -44,6 +60,8 @@ export interface SignupForm {
   kind: BusinessKind | null;
   clinic: string;
   price: string;
+  /** mode null: todavía no contesta. */
+  deposit: DepositChoice;
   /** Solo dígitos. Nunca se guarda en el teléfono. */
   clabe: string;
   holder: string;
@@ -56,10 +74,17 @@ export const emptySignupForm: SignupForm = {
   kind: null,
   clinic: "",
   price: "",
+  deposit: emptyDeposit,
   clabe: "",
   holder: "",
   holderOther: false,
 };
+
+/** «la cita», «la consulta», «el servicio». */
+function theVisit(kind: BusinessKind | null): string {
+  const v = vocab(kind).visit;
+  return `${v === "servicio" ? "el" : "la"} ${v}`;
+}
 
 export interface StepCopy {
   title: string;
@@ -94,7 +119,13 @@ export function stepCopy(step: StepId, kind: BusinessKind | null): StepCopy {
       return {
         title: `¿Cuánto cobras por ${v.visit}?`,
         placeholder: "",
-        why: `Es el monto de cada cobro CoDi; lo cambias cuando quieras. El anticipo lo pones después en Ajustes.`,
+        why: "Es el monto de cada cobro CoDi; lo cambias cuando quieras.",
+      };
+    case "deposit":
+      return {
+        title: `¿Pides anticipo para apartar ${theVisit(kind)}?`,
+        placeholder: "",
+        why: `Con anticipo, tu ${v.client} aparta su ${v.visit} pagando solo una parte; el resto lo cobras después. Lo cambias cuando quieras.`,
       };
     case "clabe":
       return {
@@ -165,19 +196,33 @@ export function progress(screen: Screen): number {
   return (STEPS.indexOf(screen) + 1) / TOTAL_STEPS;
 }
 
+/** El precio en centavos si ya es válido (para el ejemplo del anticipo). */
+export function priceOf(form: SignupForm): number | null {
+  const p = parsePesos(form.price);
+  return p !== null && p >= 100 && p <= 10_000_000 ? p : null;
+}
+
+/**
+ * Tras cambiar el precio desde la revisión: si el anticipo fijo ya no cabe
+ * (no es menor que el precio nuevo), se pasa por el paso del anticipo.
+ */
+export function afterPriceChange(form: SignupForm): Screen {
+  return form.deposit.mode && stepError("deposit", form) ? "deposit" : "review";
+}
+
 /** El titular que se manda: su nombre, o el que escribió si es de otra persona. */
 export function holderOf(form: SignupForm): string {
   return (form.holderOther ? form.holder : form.name).trim();
 }
 
-/** El formulario de siempre (lib/profile), con anticipo 0 y el giro en `specialty`. */
+/** El formulario de siempre (lib/profile), con el giro en `specialty`. */
 export function toProfileForm(form: SignupForm): ProfileForm {
   return {
     ...emptyProfileForm,
     name: form.name,
     clinic: form.clinic,
     price: form.price,
-    deposit: "",
+    deposit: form.deposit,
     specialty: form.kind ? businessOption(form.kind).specialty : "",
     clabe: form.clabe,
     holder: holderOf(form),
@@ -192,6 +237,22 @@ export function stepError(step: StepId, form: SignupForm): string | null {
   const r = validateProfileForm(toProfileForm(form), { clabeRequired: true });
   if (r.ok) return null;
   return r.errors[field] ?? null;
+}
+
+/**
+ * El cuerpo de PUT /signup/draft. `depositPercent` solo viaja si eligió
+ * porcentaje (un servidor anterior que no lo conoce sigue aceptando el alta
+ * sin anticipo o con fijo); nunca van los dos mayores que 0. null si falta algo.
+ */
+export function signupBody(form: SignupForm) {
+  const r = validateProfileForm(toProfileForm(form), { clabeRequired: true });
+  if (!r.ok || !r.values.clabe) return null;
+  const { depositMinor, depositPercent, clabe, ...rest } = r.values;
+  return {
+    ...rest,
+    ...depositBody({ depositMinor, depositPercent }),
+    clabe,
+  };
 }
 
 /** El primer paso que falta (para retomar), o la revisión si no falta nada. */
@@ -257,6 +318,14 @@ export function reviewRows(
       value: price === null ? form.price : formatMoney(price),
     },
     {
+      step: "deposit",
+      label: "Anticipo",
+      value:
+        form.deposit.mode === null
+          ? ""
+          : depositSummary(depositValues(form.deposit), price),
+    },
+    {
       step: "clabe",
       label: "CLABE",
       value: form.clabe ? maskClabe(form.clabe) : (savedClabe ?? ""),
@@ -274,6 +343,8 @@ export interface SavedProgress {
   kind?: BusinessKind;
   clinic: string;
   price: string;
+  /** Lo que contestó del anticipo (sin contestar, falta). */
+  deposit?: DepositChoice;
   holder: string;
   holderOther: boolean;
   /** «•••• 7198»: para decirle que ya la teníamos. Nunca la CLABE completa. */
@@ -290,6 +361,7 @@ export function toSaved(
     ...(form.kind ? { kind: form.kind } : {}),
     clinic: form.clinic,
     price: form.price,
+    ...(form.deposit.mode ? { deposit: form.deposit } : {}),
     holder: form.holderOther ? form.holder : "",
     holderOther: form.holderOther,
     ...(masked ? { clabeMasked: masked } : {}),
@@ -298,6 +370,20 @@ export function toSaved(
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+const MODES: readonly DepositMode[] = ["none", "percent", "fixed"];
+
+function parseDeposit(v: unknown): DepositChoice | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const mode = MODES.find((m) => m === o.mode);
+  if (!mode) return null;
+  return {
+    mode,
+    percent: mode === "percent" ? str(o.percent) : "",
+    fixed: mode === "fixed" ? str(o.fixed) : "",
+  };
+}
+
 /** Lee lo guardado; cualquier cosa rara cuenta como nada. */
 export function parseSaved(raw: string | null): SavedProgress | null {
   if (!raw) return null;
@@ -305,11 +391,13 @@ export function parseSaved(raw: string | null): SavedProgress | null {
     const o = JSON.parse(raw) as Record<string, unknown>;
     if (!o || typeof o !== "object") return null;
     const masked = str(o.clabeMasked);
+    const deposit = parseDeposit(o.deposit);
     return {
       name: str(o.name),
       ...(isBusinessKind(o.kind) ? { kind: o.kind } : {}),
       clinic: str(o.clinic),
       price: str(o.price),
+      ...(deposit ? { deposit } : {}),
       holder: str(o.holder),
       holderOther: o.holderOther === true,
       ...(/^•••• \d{4}$/.test(masked) ? { clabeMasked: masked } : {}),
@@ -327,6 +415,11 @@ export function resumeForm(
     price: string;
     holder: string;
     specialty?: string;
+    /**
+     * Lo que el borrador ya tenía de anticipo, si era más que 0 (un 0 no
+     * dice si ya contestó: se vuelve a preguntar).
+     */
+    deposit?: DepositChoice | null;
   } | null,
   saved: SavedProgress | null,
 ): SignupForm {
@@ -336,6 +429,7 @@ export function resumeForm(
     base.kind = kindFromSpecialty(draft.specialty);
     base.clinic = draft.clinic;
     base.price = draft.price;
+    if (draft.deposit) base.deposit = draft.deposit;
     base.holder = draft.holder;
     base.holderOther = draft.holder.trim() !== draft.name.trim();
     if (!base.holderOther) base.holder = "";
@@ -345,6 +439,7 @@ export function resumeForm(
     if (saved.kind) base.kind = saved.kind;
     if (saved.clinic) base.clinic = saved.clinic;
     if (saved.price) base.price = saved.price;
+    if (saved.deposit) base.deposit = saved.deposit;
     if (saved.holderOther || saved.holder) {
       base.holderOther = saved.holderOther;
       base.holder = saved.holder;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  afterPriceChange,
   changeLabel,
   clabeCounter,
   clabeSupport,
@@ -12,12 +13,14 @@ import {
   nextScreen,
   parseSaved,
   previousScreen,
+  priceOf,
   progress,
   resumeForm,
   reviewRows,
   type Screen,
   type SignupForm,
   STEPS,
+  signupBody,
   stepCopy,
   stepCount,
   stepError,
@@ -31,18 +34,20 @@ const FULL: SignupForm = {
   kind: "consultorio",
   clinic: "Nutrición Lozano",
   price: "550",
+  deposit: { mode: "none", percent: "", fixed: "" },
   clabe: CLABE,
   holder: "",
   holderOther: false,
 };
 
 describe("alta en pasos", () => {
-  it("son seis pasos en orden y luego la revisión", () => {
+  it("son siete pasos en orden (el anticipo tras el precio) y luego la revisión", () => {
     expect(STEPS).toEqual([
       "name",
       "kind",
       "clinic",
       "price",
+      "deposit",
       "clabe",
       "holder",
     ]);
@@ -53,15 +58,16 @@ describe("alta en pasos", () => {
       s = nextScreen(s, false);
     }
     expect(seen).toEqual([...STEPS]);
-    expect(stepCount("name")).toBe("1 de 6");
-    expect(stepCount("holder")).toBe("6 de 6");
+    expect(stepCount("name")).toBe("1 de 7");
+    expect(stepCount("deposit")).toBe("5 de 7");
+    expect(stepCount("holder")).toBe("7 de 7");
     expect(progress("review")).toBe(1);
   });
 
   it("cada pregunta dice por qué se pide, con las palabras del negocio", () => {
     for (const st of STEPS)
       expect(stepCopy(st, null).why.length).toBeGreaterThan(10);
-    expect(stepCopy("name", null).why).toContain("Son 6 pasos");
+    expect(stepCopy("name", null).why).toContain("Son 7 pasos");
     expect(stepCopy("clabe", null).why).toBe(
       "Para que los cobros CoDi lleguen directo a tu cuenta.",
     );
@@ -113,12 +119,106 @@ describe("alta en pasos", () => {
     expect(stepError("clabe", { ...f, clabe: CLABE })).toBeNull();
   });
 
-  it("el anticipo no se pide (va en 0) y el giro viaja en `specialty`", () => {
+  it("el giro viaja en `specialty` y el anticipo tal como lo eligió", () => {
     const p = toProfileForm(FULL);
-    expect(p.deposit).toBe("");
+    expect(p.deposit.mode).toBe("none");
     expect(p.specialty).toBe("Consultorio");
     expect(toProfileForm({ ...FULL, kind: null }).specialty).toBe("");
-    expect(stepCopy("price", null).why).toContain("anticipo");
+    expect(stepCopy("price", null).why).not.toContain("Ajustes");
+  });
+
+  it("pregunta el anticipo con las palabras del negocio y dice por qué", () => {
+    expect(stepCopy("deposit", null).title).toBe(
+      "¿Pides anticipo para apartar la cita?",
+    );
+    expect(stepCopy("deposit", "consultorio").title).toBe(
+      "¿Pides anticipo para apartar la consulta?",
+    );
+    expect(stepCopy("deposit", "domicilio").title).toBe(
+      "¿Pides anticipo para apartar el servicio?",
+    );
+    expect(stepCopy("deposit", "clases").why).toMatch(
+      /^Con anticipo, tu alumno aparta su clase pagando solo una parte/,
+    );
+    expect(stepCopy("deposit", null).why).toContain(
+      "Lo cambias cuando quieras",
+    );
+  });
+
+  it("el anticipo hay que contestarlo; porcentaje de 1 a 90 y fijo menor que el precio", () => {
+    const d = (deposit: SignupForm["deposit"]) => ({ ...FULL, deposit });
+    expect(
+      stepError("deposit", d({ mode: null, percent: "", fixed: "" })),
+    ).toBe("Elige una opción.");
+    expect(firstMissing(d({ mode: null, percent: "", fixed: "" }))).toBe(
+      "deposit",
+    );
+    expect(
+      stepError("deposit", d({ mode: "none", percent: "", fixed: "" })),
+    ).toBeNull();
+    for (const bad of ["", "0", "91", "100", "abc"])
+      expect(
+        stepError("deposit", d({ mode: "percent", percent: bad, fixed: "" })),
+      ).toMatch(/de 1 a 90/);
+    for (const ok of ["1", "30", "90"])
+      expect(
+        stepError("deposit", d({ mode: "percent", percent: ok, fixed: "" })),
+      ).toBeNull();
+    expect(
+      stepError("deposit", d({ mode: "fixed", percent: "", fixed: "0" })),
+    ).toMatch(/pesos/);
+    expect(
+      stepError("deposit", d({ mode: "fixed", percent: "", fixed: "550" })),
+    ).toBe("El anticipo debe ser menor que el precio ($550).");
+    expect(
+      stepError("deposit", d({ mode: "fixed", percent: "", fixed: "549.50" })),
+    ).toBeNull();
+  });
+
+  it("si baja el precio desde la revisión y el fijo ya no cabe, pasa por el anticipo", () => {
+    const fixed = {
+      ...FULL,
+      deposit: { mode: "fixed" as const, percent: "", fixed: "300" },
+    };
+    expect(afterPriceChange(fixed)).toBe("review");
+    expect(afterPriceChange({ ...fixed, price: "300" })).toBe("deposit");
+    expect(
+      afterPriceChange({
+        ...FULL,
+        price: "100",
+        deposit: { mode: "percent", percent: "50", fixed: "" },
+      }),
+    ).toBe("review");
+    expect(priceOf({ ...FULL, price: "abc" })).toBeNull();
+    expect(priceOf(FULL)).toBe(55_000);
+  });
+
+  it("el alta manda depositPercent o depositMinor, nunca los dos", () => {
+    const base = {
+      name: "Mariana Lozano",
+      clinic: "Nutrición Lozano",
+      specialty: "Consultorio",
+      priceMinor: 55_000,
+      holder: "Mariana Lozano",
+      clabe: CLABE,
+    };
+    expect(signupBody(FULL)).toEqual({ ...base, depositMinor: 0 });
+    expect(
+      signupBody({
+        ...FULL,
+        deposit: { mode: "percent", percent: "30", fixed: "" },
+      }),
+    ).toEqual({ ...base, depositMinor: 0, depositPercent: 30 });
+    expect(
+      signupBody({
+        ...FULL,
+        deposit: { mode: "fixed", percent: "", fixed: "150" },
+      }),
+    ).toEqual({ ...base, depositMinor: 15_000 });
+    // Sin contestar no hay cuerpo.
+    expect(
+      signupBody({ ...FULL, deposit: { mode: null, percent: "", fixed: "" } }),
+    ).toBeNull();
   });
 
   it("el titular es ella, salvo que diga que es de otra persona", () => {
@@ -145,11 +245,25 @@ describe("alta en pasos", () => {
       "Tipo de negocio",
       "Negocio",
       "Precio por consulta",
+      "Anticipo",
       "CLABE",
       "Titular",
     ]);
     expect(rows.find((r) => r.step === "kind")?.value).toBe("Consultorio");
     expect(rows.find((r) => r.step === "price")?.value).toBe("$550");
+    expect(rows.find((r) => r.step === "deposit")?.value).toBe("Sin anticipo");
+    expect(
+      reviewRows({
+        ...FULL,
+        deposit: { mode: "percent", percent: "30", fixed: "" },
+      }).find((r) => r.step === "deposit")?.value,
+    ).toBe("30 % del total ($165)");
+    expect(
+      reviewRows({
+        ...FULL,
+        deposit: { mode: "fixed", percent: "", fixed: "200" },
+      }).find((r) => r.step === "deposit")?.value,
+    ).toBe("$200 fijo");
     expect(rows.find((r) => r.step === "clabe")?.value).toBe("•••• 9719");
     expect(JSON.stringify(rows)).not.toContain(CLABE);
   });
@@ -163,6 +277,23 @@ describe("alta en pasos", () => {
     const back = parseSaved(raw);
     expect(back?.name).toBe("Mariana Lozano");
     expect(back?.kind).toBe("consultorio");
+    expect(back?.deposit).toEqual({ mode: "none", percent: "", fixed: "" });
+    const pct = parseSaved(
+      JSON.stringify(
+        toSaved({
+          ...FULL,
+          deposit: { mode: "percent", percent: "30", fixed: "" },
+        }),
+      ),
+    );
+    expect(pct?.deposit).toEqual({ mode: "percent", percent: "30", fixed: "" });
+    expect(
+      parseSaved(JSON.stringify({ deposit: { mode: "raro" } }))?.deposit,
+    ).toBeUndefined();
+    // Sin contestar no se guarda: al volver se pregunta otra vez.
+    expect(
+      toSaved({ ...FULL, deposit: { mode: null, percent: "", fixed: "" } }),
+    ).not.toHaveProperty("deposit");
     expect(
       parseSaved(JSON.stringify({ kind: "tienda" }))?.kind,
     ).toBeUndefined();
@@ -196,6 +327,9 @@ describe("alta en pasos", () => {
       null,
     );
     expect(form.kind).toBe("consultorio");
+    // Un 0 en el borrador no dice si ya contestó: se pregunta.
+    expect(form.deposit.mode).toBeNull();
+    expect(firstMissing({ ...form, clabe: CLABE })).toBe("deposit");
     expect(form.holderOther).toBe(true);
     expect(form.holder).toBe("Jorge Ruiz");
   });

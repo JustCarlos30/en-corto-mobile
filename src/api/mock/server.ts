@@ -11,6 +11,7 @@
 
 import { alertText } from "../../lib/alerts";
 import { checkClabe } from "../../lib/clabe";
+import { depositFor } from "../../lib/deposit";
 import {
   formatDateTime,
   formatMoney,
@@ -112,7 +113,12 @@ interface Account {
   phone: string;
   active: boolean;
   profile: DemoProfile | null;
-  draft: (Omit<SignupDraft, "clabeMasked"> & { clabe: string }) | null;
+  draft:
+    | (Omit<SignupDraft, "clabeMasked"> & {
+        clabe: string;
+        depositPercent?: number;
+      })
+    | null;
   bank: BankState;
 }
 
@@ -210,6 +216,8 @@ interface StepMeta {
   amountMinor?: number;
   at?: string;
   concept?: string;
+  /** Anticipo explícito de una línea «Cobrar … | anticipo …». */
+  depositMinor?: number;
   attendance?: Charge["attendance"];
   /** Fecha de la cita cuando el paciente pidió el cambio (para detectar que ya se movió). */
   from?: string;
@@ -353,6 +361,7 @@ export function createMockServer(opts: MockOptions) {
         ...(p.specialty ? { specialty: p.specialty } : {}),
         priceMinor: p.priceMinor,
         depositMinor: p.depositMinor,
+        depositPercent: p.depositPercent ?? 0,
         clabeMasked: masked(p.clabe),
         holder: p.holder,
       },
@@ -656,6 +665,7 @@ export function createMockServer(opts: MockOptions) {
           phoneLast4: patient.phone.slice(-4),
         },
         amountMinor: m.amountMinor ?? PRICE,
+        ...(m.depositMinor ? { depositMinor: m.depositMinor } : {}),
         concept: m.concept ?? "Consulta",
         appointmentAt: m.at ?? iso(),
         status: "pending",
@@ -701,6 +711,7 @@ export function createMockServer(opts: MockOptions) {
         },
         amountMinor: PRICE,
         totalMinor: PRICE,
+        ...depositOf(PRICE),
         concept: "Consulta",
         appointmentAt: m.at,
         status: "draft",
@@ -727,6 +738,17 @@ export function createMockServer(opts: MockOptions) {
   }
 
   let chargeSeq = 0;
+
+  /** El perfil con el que se arman los cobros nuevos (el último activo). */
+  let chargeProfile: DemoProfile = demoProfile;
+  /** El anticipo de un cobro nuevo: fijo, o el porcentaje del total en pesos. */
+  function depositOf(totalMinor: number): { depositMinor?: number } {
+    const d = depositFor(totalMinor, {
+      depositMinor: chargeProfile.depositMinor,
+      depositPercent: chargeProfile.depositPercent ?? 0,
+    });
+    return d > 0 ? { depositMinor: d } : {};
+  }
 
   function todaySummary(): string {
     const today = mxDay(new Date(now()));
@@ -1090,6 +1112,7 @@ export function createMockServer(opts: MockOptions) {
   // ---- validación ---------------------------------------------------------
 
   type Draft = NonNullable<Account["draft"]>;
+  const BOTH_DEPOSITS = "Elige un anticipo fijo o un porcentaje, no los dos.";
   function validateProfile(
     b: Record<string, unknown>,
     partial: boolean,
@@ -1145,6 +1168,20 @@ export function createMockServer(opts: MockOptions) {
         return err(422, "unprocessable", "Revisa el anticipo.");
       }
       out.depositMinor = d;
+    }
+    if (b.depositPercent !== undefined) {
+      const d = b.depositPercent;
+      if (typeof d !== "number" || !Number.isInteger(d) || d < 0 || d > 90) {
+        return err(
+          422,
+          "unprocessable",
+          "El anticipo en porcentaje debe ser un número entero de 0 a 90.",
+        );
+      }
+      out.depositPercent = d;
+    }
+    if ((out.depositMinor ?? 0) > 0 && (out.depositPercent ?? 0) > 0) {
+      return err(422, "unprocessable", BOTH_DEPOSITS);
     }
     if (b.clabe !== undefined || !partial) {
       if (typeof b.clabe !== "string" || !checkClabe(b.clabe).ok) {
@@ -1341,6 +1378,7 @@ export function createMockServer(opts: MockOptions) {
     a.draft = {
       ...(v as Draft),
       depositMinor: (v as Partial<Draft>).depositMinor ?? 0,
+      depositPercent: (v as Partial<Draft>).depositPercent ?? 0,
     };
     const { clabe, ...rest } = a.draft;
     return ok({ draft: { ...rest, clabeMasked: masked(clabe) } });
@@ -1353,6 +1391,7 @@ export function createMockServer(opts: MockOptions) {
     if (!a.draft) return err(409, "conflict", "Primero llena tus datos.");
     a.profile = { ...a.draft };
     a.active = true;
+    chargeProfile = a.profile;
     // Una cuenta nueva empieza vacía: sin pacientes, cobros, planes ni memoria.
     // Solo el acceso de demostración trae el consultorio de ejemplo.
     for (const list of [db.patients, db.charges, db.plans, db.chat, db.memory])
@@ -1384,7 +1423,14 @@ export function createMockServer(opts: MockOptions) {
     const p = (a.profile ?? { ...demoProfile }) as DemoProfile;
     const changes = v as Partial<Draft>;
     if (b.specialty === null) p.specialty = undefined;
-    a.profile = { ...p, ...changes };
+    // Mandar uno mayor que 0 sin el otro pone el otro en 0 (como el servidor).
+    if ((changes.depositMinor ?? 0) > 0 && changes.depositPercent === undefined)
+      changes.depositPercent = 0;
+    if ((changes.depositPercent ?? 0) > 0 && changes.depositMinor === undefined)
+      changes.depositMinor = 0;
+    const merged = { ...p, ...changes };
+    a.profile = merged;
+    chargeProfile = merged;
     if (changes.clabe || changes.holder) {
       a.bank = { status: "por-registrar", updatedAt: iso(), run: a.bank.run };
       runBank(a, false);
@@ -1484,11 +1530,18 @@ export function createMockServer(opts: MockOptions) {
       const mover = /^mover\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
       const mensaje = /^mensaje\s+(\d{10})\s*\|\s*([\s\S]+)$/i.exec(text);
       if (cobro) {
-        const [who = "", amount = "", when = "", concept = "Consulta"] = (
-          cobro[1] ?? ""
-        )
-          .split("|")
-          .map((v) => v.trim());
+        const [
+          who = "",
+          amount = "",
+          when = "",
+          concept = "Consulta",
+          extra = "",
+        ] = (cobro[1] ?? "").split("|").map((v) => v.trim());
+        // «anticipo 30%» o «anticipo 200»: el anticipo de este cobro.
+        const ant = /^anticipo\s+(\d+(?:\.\d{1,2})?)\s*(%)?$/i.exec(extra);
+        const known = /^(sin anticipo|ya pas[oó])$/i.test(extra);
+        if (extra && !ant && !known)
+          return bad("el anticipo va como «anticipo 30%» o «anticipo 200».");
         const pesos = Number(amount.replace(/^\$/, ""));
         if (
           !who ||
@@ -1520,6 +1573,14 @@ export function createMockServer(opts: MockOptions) {
           });
         else if (patient) {
           const amountMinor = Math.round(pesos * 100);
+          const n = ant ? Number(ant[1]) : 0;
+          const depositMinor = !ant
+            ? 0
+            : ant[2]
+              ? depositFor(amountMinor, { depositMinor: 0, depositPercent: n })
+              : Math.round(n * 100) < amountMinor
+                ? Math.round(n * 100)
+                : 0;
           parsed.push({
             n: parsed.length + 1,
             kind: "chargeNew",
@@ -1529,6 +1590,7 @@ export function createMockServer(opts: MockOptions) {
               amountMinor,
               at: new Date(when).toISOString(),
               concept,
+              ...(depositMinor > 0 ? { depositMinor } : {}),
             },
           });
         }

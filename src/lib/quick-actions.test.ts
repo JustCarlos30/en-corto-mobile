@@ -70,6 +70,17 @@ describe("chargeStep", () => {
     );
   });
 
+  it("agrega el anticipo de la cuenta al final de la línea", () => {
+    expect(chargeStep(form, { depositMinor: 0, depositPercent: 30 })).toEqual({
+      ok: true,
+      step: "Cobrar Ana López | 650 | 2026-12-15T10:00:00-06:00 | Consulta | anticipo 30%",
+    });
+    const fixed = chargeStep(form, { depositMinor: 20_000, depositPercent: 0 });
+    expect(fixed.ok && fixed.step).toMatch(/\| anticipo 200$/);
+    const none = chargeStep(form, { depositMinor: 0, depositPercent: 0 });
+    expect(none.ok && none.step).not.toMatch(/anticipo/);
+  });
+
   it("explica qué campos faltan", () => {
     const r = chargeStep({ ...form, alias: " ", amount: "0", time: "25:00" });
     expect(r.ok).toBe(false);

@@ -160,7 +160,15 @@ function CobrarForm({
   );
 
   function submit() {
-    const r = chargeStep({ alias, amount, day, time, concept });
+    const p = me.data?.profile;
+    // Los cobros de formulario no toman el anticipo de la cuenta: va explícito.
+    const deposit = p
+      ? {
+          depositMinor: p.depositMinor,
+          depositPercent: p.depositPercent ?? 0,
+        }
+      : undefined;
+    const r = chargeStep({ alias, amount, day, time, concept }, deposit);
     if (!r.ok) {
       setErrors(r.errors);
       return;
