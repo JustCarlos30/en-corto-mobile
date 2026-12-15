@@ -4,14 +4,14 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { api } from "../../api/client";
-import { call } from "../../api/errors";
-import type { Plan } from "../../api/types";
-import { useApi } from "../../hooks/useApi";
-import { relativeAgo } from "../../lib/format";
-import { planStatusLabel, sortPending } from "../../lib/plans";
-import { useAppEvents } from "../../state/events";
-import { colors } from "../../theme/tokens";
+import { api } from "../api/client";
+import { call } from "../api/errors";
+import type { Plan } from "../api/types";
+import { useApi } from "../hooks/useApi";
+import { relativeAgo } from "../lib/format";
+import { planStatusLabel, sortPending } from "../lib/plans";
+import { useAppEvents } from "../state/events";
+import { colors, themed } from "../theme/tokens";
 import {
   Card,
   Chip,
@@ -21,9 +21,9 @@ import {
   Section,
   Title,
   ui,
-} from "../../ui/kit";
-import { PlanCard, StepLine } from "../../ui/PlanCard";
-import { Text } from "../../ui/Text";
+} from "../ui/kit";
+import { PlanCard, StepLine } from "../ui/PlanCard";
+import { Text } from "../ui/Text";
 
 export default function Planes() {
   const { plan: focusId } = useLocalSearchParams<{ plan?: string }>();
@@ -79,7 +79,7 @@ export default function Planes() {
         <RefreshControl
           refreshing={pending.refreshing}
           onRefresh={reloadAll}
-          tintColor={colors.accent}
+          tintColor={colors.accentText}
         />
       }
     >
@@ -157,12 +157,14 @@ export default function Planes() {
   );
 }
 
-const s = StyleSheet.create({
-  planHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  result: { gap: 4, marginBottom: 12, borderColor: colors.accent },
-  histCard: { gap: 4 },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    planHead: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    result: { gap: 4, marginBottom: 12, borderColor: colors.accent },
+    histCard: { gap: 4 },
+  }),
+);

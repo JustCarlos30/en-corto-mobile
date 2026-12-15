@@ -7,24 +7,24 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { api } from "../../api/client";
-import { call } from "../../api/errors";
-import { useApi } from "../../hooks/useApi";
+import { api } from "../api/client";
+import { call } from "../api/errors";
+import { useApi } from "../hooks/useApi";
 import {
   dayLabel,
   daySummary,
   summaryText as daySummaryText,
   dayTitle,
   shiftDay,
-} from "../../lib/agenda";
-import { formatMoney, mxDay } from "../../lib/format";
-import { pendingSummary } from "../../lib/plans";
-import { useUnreadAlerts } from "../../state/alerts";
-import { useAppEvents, useEventsStatus } from "../../state/events";
-import { colors, radius } from "../../theme/tokens";
-import { Button, Card, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
-import { ChargeRow } from "../../ui/rows";
-import { Text } from "../../ui/Text";
+} from "../lib/agenda";
+import { formatMoney, mxDay } from "../lib/format";
+import { pendingSummary } from "../lib/plans";
+import { useUnreadAlerts } from "../state/alerts";
+import { useAppEvents, useEventsStatus } from "../state/events";
+import { colors, radius, themed } from "../theme/tokens";
+import { Button, Card, Empty, ErrorBox, Loading, ui } from "../ui/kit";
+import { ChargeRow } from "../ui/rows";
+import { Text } from "../ui/Text";
 
 const PLAN_AND_CHARGE_EVENTS = [
   "charge.updated",
@@ -229,7 +229,7 @@ export default function Hoy() {
               <Button
                 label="Cuenta bancaria y calendario"
                 kind="ghost"
-                onPress={() => router.push("/ajustes")}
+                onPress={() => router.push("/conectores")}
               />
             </Empty>
           )
@@ -242,7 +242,7 @@ export default function Hoy() {
               void agenda.reload();
               void plans.reload({ silent: true });
             }}
-            tintColor={colors.accent}
+            tintColor={colors.accentText}
           />
         }
       />
@@ -250,62 +250,64 @@ export default function Hoy() {
   );
 }
 
-const s = StyleSheet.create({
-  head: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    paddingTop: 20,
-  },
-  title: {
-    color: colors.ink,
-    fontSize: 34,
-    fontWeight: "700",
-    letterSpacing: -0.5,
-  },
-  headRight: { alignItems: "flex-end", gap: 4 },
-  live: { color: colors.ink3, fontSize: 13, fontWeight: "600" },
-  avisos: { color: colors.ink2, fontSize: 13, fontWeight: "700" },
-  avisosNew: { color: colors.accent },
-  date: { color: colors.ink2, fontSize: 16, marginTop: 2, marginBottom: 12 },
-  summary: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 20,
-    gap: 4,
-  },
-  summaryBig: {
-    color: colors.ink,
-    fontSize: 28,
-    fontWeight: "700",
-    letterSpacing: -0.4,
-  },
-  summaryMoney: {
-    color: colors.accent,
-    fontSize: 22,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-  },
-  summaryNote: { color: colors.ink3, fontSize: 13, marginTop: 6 },
-  nav: { flexDirection: "row", gap: 8, marginBottom: 16 },
-  navBtn: { flex: 1 },
-  navToday: { minWidth: 72 },
-  plan: { marginTop: 12, gap: 4, borderColor: colors.ink3 },
-  listHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 24,
-    marginBottom: 10,
-  },
-  listBtns: { flexDirection: "row", gap: 8 },
-  listTitle: {
-    color: colors.ink2,
-    fontSize: 13,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    head: {
+      flexDirection: "row",
+      alignItems: "baseline",
+      justifyContent: "space-between",
+      paddingTop: 20,
+    },
+    title: {
+      color: colors.ink,
+      fontSize: 34,
+      fontWeight: "700",
+      letterSpacing: -0.5,
+    },
+    headRight: { alignItems: "flex-end", gap: 4 },
+    live: { color: colors.ink3, fontSize: 13, fontWeight: "600" },
+    avisos: { color: colors.ink2, fontSize: 13, fontWeight: "700" },
+    avisosNew: { color: colors.accentText },
+    date: { color: colors.ink2, fontSize: 16, marginTop: 2, marginBottom: 12 },
+    summary: {
+      backgroundColor: colors.surface,
+      borderRadius: radius.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+      padding: 20,
+      gap: 4,
+    },
+    summaryBig: {
+      color: colors.ink,
+      fontSize: 28,
+      fontWeight: "700",
+      letterSpacing: -0.4,
+    },
+    summaryMoney: {
+      color: colors.accentText,
+      fontSize: 22,
+      fontWeight: "700",
+      fontVariant: ["tabular-nums"],
+    },
+    summaryNote: { color: colors.ink3, fontSize: 13, marginTop: 6 },
+    nav: { flexDirection: "row", gap: 8, marginBottom: 16 },
+    navBtn: { flex: 1 },
+    navToday: { minWidth: 72 },
+    plan: { marginTop: 12, gap: 4, borderColor: colors.ink3 },
+    listHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 24,
+      marginBottom: 10,
+    },
+    listBtns: { flexDirection: "row", gap: 8 },
+    listTitle: {
+      color: colors.ink2,
+      fontSize: 13,
+      fontWeight: "600",
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+    },
+  }),
+);

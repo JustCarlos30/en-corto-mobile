@@ -7,22 +7,22 @@ import {
   Switch,
   View,
 } from "react-native";
-import { api, mockControls } from "../../api/client";
-import { API_MOCK } from "../../api/config";
-import { call, errorMessage } from "../../api/errors";
-import { useApi } from "../../hooks/useApi";
-import { formatMoney, formatPhone, relativeAgo } from "../../lib/format";
+import { api, mockControls } from "../api/client";
+import { API_MOCK } from "../api/config";
+import { call, errorMessage } from "../api/errors";
+import { useApi } from "../hooks/useApi";
+import { formatMoney, formatPhone, relativeAgo } from "../lib/format";
 import {
   PUSH_PREFS,
   type PushPrefKey,
   withPrefDefaults,
-} from "../../lib/notifications";
-import { usePushStatus } from "../../push";
-import { useUnreadAlerts } from "../../state/alerts";
-import { useAuth } from "../../state/auth";
-import { colors } from "../../theme/tokens";
-import { BankCard } from "../../ui/BankCard";
-import { CalendarCard } from "../../ui/CalendarCard";
+} from "../lib/notifications";
+import { usePushStatus } from "../push";
+import { useUnreadAlerts } from "../state/alerts";
+import { useAuth } from "../state/auth";
+import { colors, themed } from "../theme/tokens";
+import { BankCard } from "../ui/BankCard";
+import { CalendarCard } from "../ui/CalendarCard";
 import {
   Button,
   Card,
@@ -34,8 +34,8 @@ import {
   Section,
   Title,
   ui,
-} from "../../ui/kit";
-import { Text } from "../../ui/Text";
+} from "../ui/kit";
+import { Text } from "../ui/Text";
 
 function Row({ children }: { children: ReactNode }) {
   return <View style={s.row}>{children}</View>;
@@ -121,7 +121,7 @@ export default function Ajustes() {
         <RefreshControl
           refreshing={me.refreshing}
           onRefresh={reloadAll}
-          tintColor={colors.accent}
+          tintColor={colors.accentText}
         />
       }
     >
@@ -377,19 +377,21 @@ export default function Ajustes() {
   );
 }
 
-const s = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  pref: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-  },
-  logout: { marginTop: 32, gap: 10 },
-  demo: { color: colors.ink3, fontSize: 13, textAlign: "center" },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    pref: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 10,
+    },
+    logout: { marginTop: 32, gap: 10 },
+    demo: { color: colors.ink3, fontSize: 13, textAlign: "center" },
+  }),
+);
