@@ -7,11 +7,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { api } from "../../api/client";
-import { call } from "../../api/errors";
-import type { Patient } from "../../api/types";
-import { usePaged } from "../../hooks/useApi";
-import { colors } from "../../theme/tokens";
+import { api } from "../api/client";
+import { call } from "../api/errors";
+import type { Patient } from "../api/types";
+import { usePaged } from "../hooks/useApi";
+import { colors, themed } from "../theme/tokens";
 import {
   Button,
   Card,
@@ -21,8 +21,8 @@ import {
   Loading,
   Title,
   ui,
-} from "../../ui/kit";
-import { Text } from "../../ui/Text";
+} from "../ui/kit";
+import { Text } from "../ui/Text";
 
 function PatientRow({ p }: { p: Patient }) {
   return (
@@ -126,7 +126,7 @@ export default function Pacientes() {
           <RefreshControl
             refreshing={list.refreshing}
             onRefresh={() => list.reload()}
-            tintColor={colors.accent}
+            tintColor={colors.accentText}
           />
         }
       />
@@ -134,21 +134,23 @@ export default function Pacientes() {
   );
 }
 
-const s = StyleSheet.create({
-  head: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  search: {
-    minHeight: 46,
-    borderRadius: 23,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
-    color: colors.ink,
-    fontSize: 16,
-    paddingHorizontal: 18,
-    marginBottom: 14,
-  },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    head: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    search: {
+      minHeight: 46,
+      borderRadius: 23,
+      borderWidth: 1,
+      borderColor: colors.line,
+      backgroundColor: colors.surface,
+      color: colors.ink,
+      fontSize: 16,
+      paddingHorizontal: 18,
+      marginBottom: 14,
+    },
+  }),
+);

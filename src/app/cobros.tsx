@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
-import { api } from "../../api/client";
-import { call } from "../../api/errors";
-import type { Charge, Payment } from "../../api/types";
-import { usePaged } from "../../hooks/useApi";
-import { formatDateTime, formatMoney, mxDay } from "../../lib/format";
-import { useAppEvents } from "../../state/events";
-import { colors } from "../../theme/tokens";
+import { api } from "../api/client";
+import { call } from "../api/errors";
+import type { Charge, Payment } from "../api/types";
+import { usePaged } from "../hooks/useApi";
+import { formatDateTime, formatMoney, mxDay } from "../lib/format";
+import { useAppEvents } from "../state/events";
+import { colors, themed } from "../theme/tokens";
 import {
   Card,
   Chip,
@@ -17,9 +17,9 @@ import {
   Segmented,
   Title,
   ui,
-} from "../../ui/kit";
-import { ChargeRow } from "../../ui/rows";
-import { Text } from "../../ui/Text";
+} from "../ui/kit";
+import { ChargeRow } from "../ui/rows";
+import { Text } from "../ui/Text";
 
 type Range = "hoy" | "7" | "30" | "todo";
 const RANGES: { value: Range; label: string }[] = [
@@ -157,7 +157,7 @@ export default function Cobros() {
           <RefreshControl
             refreshing={list.refreshing}
             onRefresh={() => list.reload()}
-            tintColor={colors.accent}
+            tintColor={colors.accentText}
           />
         }
       />
@@ -165,13 +165,15 @@ export default function Cobros() {
   );
 }
 
-const s = StyleSheet.create({
-  right: { alignItems: "flex-end", gap: 6 },
-  amount: {
-    color: colors.ink,
-    fontSize: 16,
-    fontWeight: "600",
-    fontVariant: ["tabular-nums"],
-  },
-  total: { color: colors.accent, fontSize: 18, fontWeight: "700" },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    right: { alignItems: "flex-end", gap: 6 },
+    amount: {
+      color: colors.ink,
+      fontSize: 16,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
+    },
+    total: { color: colors.accentText, fontSize: 18, fontWeight: "700" },
+  }),
+);

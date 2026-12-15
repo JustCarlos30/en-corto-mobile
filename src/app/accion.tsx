@@ -35,7 +35,7 @@ import {
   remindOptions,
   remindStep,
 } from "../lib/quick-actions";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import {
   Button,
   Card,
@@ -649,56 +649,58 @@ export default function Accion() {
   );
 }
 
-const s = StyleSheet.create({
-  error: { marginBottom: 12 },
-  label: {
-    color: colors.ink2,
-    fontSize: 14,
-    fontWeight: "600",
-    marginBottom: 6,
-  },
-  dayRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    marginBottom: 14,
-  },
-  dayText: { color: colors.ink, fontSize: 16, flex: 1, textAlign: "center" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
-  chip: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.ink3,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  chipText: { color: colors.ink, fontSize: 14, fontWeight: "600" },
-  submit: { marginTop: 16 },
-  fieldError: {
-    color: colors.danger,
-    fontSize: 13,
-    marginTop: -8,
-    marginBottom: 12,
-  },
-  gap: { height: 16 },
-  current: { gap: 2 },
-  pick: { flexDirection: "row", alignItems: "center", gap: 12 },
-  pickGo: { color: colors.accent, fontSize: 14, fontWeight: "700" },
-  rule: {
-    borderColor: colors.line,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    gap: 4,
-    marginVertical: 14,
-  },
-  ruleTitle: {
-    color: colors.ink3,
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
-  textarea: { minHeight: 110, paddingTop: 12, textAlignVertical: "top" },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    error: { marginBottom: 12 },
+    label: {
+      color: colors.ink2,
+      fontSize: 14,
+      fontWeight: "600",
+      marginBottom: 6,
+    },
+    dayRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+      marginBottom: 14,
+    },
+    dayText: { color: colors.ink, fontSize: 16, flex: 1, textAlign: "center" },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
+    chip: {
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.ink3,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    chipText: { color: colors.ink, fontSize: 14, fontWeight: "600" },
+    submit: { marginTop: 16 },
+    fieldError: {
+      color: colors.danger,
+      fontSize: 13,
+      marginTop: -8,
+      marginBottom: 12,
+    },
+    gap: { height: 16 },
+    current: { gap: 2 },
+    pick: { flexDirection: "row", alignItems: "center", gap: 12 },
+    pickGo: { color: colors.accentText, fontSize: 14, fontWeight: "700" },
+    rule: {
+      borderColor: colors.line,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 14,
+      gap: 4,
+      marginVertical: 14,
+    },
+    ruleTitle: {
+      color: colors.ink3,
+      fontSize: 12,
+      fontWeight: "600",
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+    },
+    textarea: { minHeight: 110, paddingTop: 12, textAlignVertical: "top" },
+  }),
+);

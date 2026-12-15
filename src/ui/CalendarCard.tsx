@@ -11,7 +11,7 @@ import {
   type DemoChoice,
   useCalendarConnect,
 } from "../hooks/useCalendarConnect";
-import { colors, radius } from "../theme/tokens";
+import { colors, radius, themed } from "../theme/tokens";
 import { Button, Card, Chip, Empty, ErrorBox, Loading, ui } from "./kit";
 import { Text } from "./Text";
 
@@ -166,35 +166,37 @@ export function CalendarCard() {
   );
 }
 
-const s = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  good: {
-    borderColor: colors.accent,
-    borderWidth: 1,
-    borderRadius: radius.surface,
-    padding: 14,
-  },
-  note: {
-    borderColor: colors.ink3,
-    borderWidth: 1,
-    borderRadius: radius.surface,
-    padding: 14,
-    gap: 4,
-  },
-  demo: {
-    borderColor: colors.line,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    borderRadius: 12,
-    padding: 12,
-    gap: 8,
-  },
-  demoTitle: { color: colors.ink2, fontSize: 13, fontWeight: "600" },
-  demoRow: { flexDirection: "row", gap: 8 },
-  demoBtn: { flex: 1, paddingHorizontal: 6 },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    good: {
+      borderColor: colors.accent,
+      borderWidth: 1,
+      borderRadius: radius.surface,
+      padding: 14,
+    },
+    note: {
+      borderColor: colors.ink3,
+      borderWidth: 1,
+      borderRadius: radius.surface,
+      padding: 14,
+      gap: 4,
+    },
+    demo: {
+      borderColor: colors.line,
+      borderWidth: 1,
+      borderStyle: "dashed",
+      borderRadius: 12,
+      padding: 12,
+      gap: 8,
+    },
+    demoTitle: { color: colors.ink2, fontSize: 13, fontWeight: "600" },
+    demoRow: { flexDirection: "row", gap: 8 },
+    demoBtn: { flex: 1, paddingHorizontal: 6 },
+  }),
+);

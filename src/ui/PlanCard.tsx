@@ -28,7 +28,7 @@ import {
 import { pollUntil } from "../lib/settle";
 import { push } from "../push";
 import { useAppEvents } from "../state/events";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { AgentTag } from "./AgentAvatar";
 import { Button, Card, Checkbox, Chip, ErrorBox, Loading, ui } from "./kit";
 import { Text } from "./Text";
@@ -394,40 +394,42 @@ export function InlinePlan({ planId }: { planId: string }) {
   );
 }
 
-const s = StyleSheet.create({
-  stage: { alignSelf: "flex-start", marginTop: 6 },
-  planCard: { gap: 6, marginBottom: 12, borderColor: colors.ink3 },
-  planFocus: { borderColor: colors.accent },
-  planHead: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  planLead: { color: colors.ink2, fontSize: 15, marginVertical: 6 },
-  countdown: {
-    color: colors.ink,
-    fontSize: 14,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-  },
-  countdownLow: { color: colors.danger },
-  stepLine: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "flex-start",
-    paddingVertical: 6,
-  },
-  stepN: { color: colors.ink3, fontWeight: "700" },
-  agent: { marginTop: 6 },
-  warn: { color: colors.danger, fontSize: 13, lineHeight: 18 },
-  missing: {
-    borderTopColor: colors.line,
-    borderTopWidth: 1,
-    paddingTop: 10,
-    marginTop: 6,
-    gap: 4,
-  },
-  missingTitle: { color: colors.ink, fontWeight: "600", fontSize: 15 },
-  actions: { gap: 10, marginTop: 12 },
-  result: { gap: 4, marginBottom: 12, borderColor: colors.accent },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    stage: { alignSelf: "flex-start", marginTop: 6 },
+    planCard: { gap: 6, marginBottom: 12, borderColor: colors.ink3 },
+    planFocus: { borderColor: colors.accent },
+    planHead: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    planLead: { color: colors.ink2, fontSize: 15, marginVertical: 6 },
+    countdown: {
+      color: colors.ink,
+      fontSize: 14,
+      fontWeight: "700",
+      fontVariant: ["tabular-nums"],
+    },
+    countdownLow: { color: colors.danger },
+    stepLine: {
+      flexDirection: "row",
+      gap: 8,
+      alignItems: "flex-start",
+      paddingVertical: 6,
+    },
+    stepN: { color: colors.ink3, fontWeight: "700" },
+    agent: { marginTop: 6 },
+    warn: { color: colors.danger, fontSize: 13, lineHeight: 18 },
+    missing: {
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      paddingTop: 10,
+      marginTop: 6,
+      gap: 4,
+    },
+    missingTitle: { color: colors.ink, fontWeight: "600", fontSize: 15 },
+    actions: { gap: 10, marginTop: 12 },
+    result: { gap: 4, marginBottom: 12, borderColor: colors.accent },
+  }),
+);

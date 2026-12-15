@@ -19,21 +19,33 @@ pnpm api:types         # regenera src/api/schema.d.ts desde openapi/openapi.yaml
 
 ## Pantallas (`src/app`, expo-router)
 
+La casa es el **chat con tu equipo**. Abajo hay cuatro lugares (Chat · Feed · Finanzas · Más); lo que antes eran pestañas se pide en el chat (atajos arriba del cuadro de texto) o vive en «Más». El mapa está en `src/lib/navigation.ts` (las pruebas revisan que cada destino exista).
+
 | Ruta | Qué hace |
 | --- | --- |
-| `login` | Teléfono → código por WhatsApp → sesión. |
-| `alta` | Sesión `signup`: datos del consultorio (CLABE con dígito de control) → resumen → confirmar. |
-| `bienvenida` | Tras el alta: cuenta bancaria y calendario. |
-| `(tabs)/index` | Hoy: «Van X de Y · $ confirmado» (sin cobros: «Sin cobros todavía»), citas con su estado, en vivo por SSE. |
-| `(tabs)/planes` | Pestaña «Por aprobar» (la ruta sigue siendo `/planes`, la del contrato): aprobar todo, algunos pasos, o rechazar; cuenta regresiva. |
-| `(tabs)/chat` | Chat con En Corto y su equipo de agentes (`equipo`); aprobaciones dentro del chat; las respuestas llegan por eventos. |
-| `(tabs)/cobros` | Cobros y pagos por periodo; detalle en `cobro/[id]` (cancelar si se puede). |
-| `(tabs)/pacientes` | Búsqueda, detalle con historial (`paciente/[id]`) y alta (`paciente/nuevo`). |
-| `(tabs)/ajustes` | Perfil (`perfil`), cuenta bancaria, Google Calendar, avisos, sesiones, memoria, salir. |
-| `avisos` | Lo que pasa con tus pacientes (pagos, mensajes, cambios de cita) y lo por aprobar. |
-| `accion` | Formularios: cobrar/nueva cita, reagendar, mensaje al paciente, marcar asistencia; arman algo por aprobar. |
-| `conexion` | Vuelta de Google (`encorto://conexion`); redirige a Ajustes. |
+| `login` | Teléfono → código por WhatsApp → sesión (siempre en oscuro). |
+| `alta` | Sesión `signup` como plática: En Corto se presenta y pide los datos uno por uno; El Banco pide la CLABE (dígito de control) → resumen → confirmar. Lógica en `src/lib/onboarding-chat.ts`. |
+| `bienvenida` | La plática sigue tras el alta: cuenta bancaria (estado real), Google Calendar y el alma. |
+| `(tabs)/chat` | Casa. El equipo arriba al centro (quién está trabajando); tocarlo abre `historial`. Aprobaciones dentro del chat; respuestas por eventos. |
+| `(tabs)/feed` | Lo que cae: pagos («¡Ya cayó!»), cobros enviados/vencidos/rechazados, recordatorios, pedidos y avisos de pacientes (`src/lib/feed.ts`). |
+| `(tabs)/finanzas` | Confirmado hoy / 7 días / este mes, pagados vs. por caer, barras de 7 días y pagos (`src/lib/finance.ts`). |
+| `(tabs)/mas` | Menú: por aprobar, agenda, pacientes, cobros, avisos, historial, equipo, alma, creación de contenido (próximamente), conectores, apariencia, perfil, ajustes, salir. |
+| `historial` | Lo que ha hecho tu equipo: planes con sus pasos (cada uno con su agente) y pagos confirmados (`src/lib/team.ts`). |
+| `conectores` | Banco (CoDi/pey) y Google Calendar con su estado real; WhatsApp (informativo); Gmail y Drive «Próximamente». |
+| `apariencia` | Tema oscuro, claro o el del sistema; se guarda en el teléfono (`src/state/theme.tsx`). |
+| `agenda` | La antigua «Hoy»: «Van X de Y · $ confirmado», citas por día, en vivo por SSE. |
+| `planes` | «Por aprobar» (la ruta sigue siendo `/planes`, la del contrato). |
+| `cobros` | Cobros y pagos por periodo; detalle en `cobro/[id]`. |
+| `pacientes` | Búsqueda, detalle (`paciente/[id]`) y alta (`paciente/nuevo`). |
+| `ajustes` | Perfil, cuenta bancaria, calendario, notificaciones, sesiones, memoria, salir. |
+| `avisos` | Lo que pasa con tus pacientes y lo por aprobar. |
+| `accion` | Formularios: cobrar/nueva cita, reagendar, mensaje, asistencia. |
+| `conexion` | Vuelta de Google (`encorto://conexion`); redirige a Conectores. |
 | Superposición | «¡Ya cayó!» a pantalla completa cuando el banco confirma un pago. |
+
+**Tema.** Las paletas viven en `src/theme/tokens.ts` (oscura de la landing y su espejo claro; el lima es el mismo, y `accentText` es el acento cuando va como texto). Los estilos se arman con `themed(() => StyleSheet.create(...))` para que cambien con el tema.
+
+**Íconos.** Fuentes SVG en `assets/brand/mark.svg` (marca: la nube de En Corto como globo de chat con su equipo) y `assets/icons/*.svg` (íconos de la interfaz). `scripts/brand.sh` (rsvg-convert + ImageMagick) genera `icon.png`, el ícono adaptativo, el monocromo, el de notificación, el splash, el favicon y los PNG de los íconos.
 
 Push (`PushData` del contrato, DECISIONS D5): al entrar se registra el token de Expo (`POST /v1/devices`). Tocar un aviso abre su pantalla —`payment.verified` → `cobro/[id]`, `plan.created` → `planes?plan=<id>` (aprobación), `chat.message` → `chat`, `patient.alert` → `avisos`/`cobro/[id]`—, también si el aviso abrió la app en frío (la ruta espera a que haya sesión). Con la app abierta se muestra un banner propio en vez del del sistema (no se muestra el de un mensaje de chat si el chat está a la vista). En Ajustes, cada tipo tiene su preferencia (`paymentVerified`, `planCreated`, `chatMessage`). La lógica está en `src/lib/notifications.ts` y `src/lib/push-controller.ts` (probadas en Node). Requiere `extra.eas.projectId` (lo escribe `eas init`) y una build nativa, no Expo Go; Ajustes muestra el estado del registro. Pasos del dueño: [`docs/push.md`](docs/push.md).
 

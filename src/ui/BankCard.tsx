@@ -9,7 +9,7 @@ import { ApiError, call, callWithStatus, errorMessage } from "../api/errors";
 import { useApi } from "../hooks/useApi";
 import { bankView, retryErrorMessage } from "../lib/bank";
 import { useAppEvents } from "../state/events";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { Button, Card, Chip, ErrorBox, Loading, ui } from "./kit";
 import { Text } from "./Text";
 
@@ -107,13 +107,15 @@ export function BankCard() {
   );
 }
 
-const s = StyleSheet.create({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-  message: { color: colors.ink, fontSize: 15, lineHeight: 21 },
-  actions: { gap: 8, marginTop: 4 },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    message: { color: colors.ink, fontSize: 15, lineHeight: 21 },
+    actions: { gap: 8, marginTop: 4 },
+  }),
+);

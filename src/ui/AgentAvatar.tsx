@@ -7,7 +7,7 @@
 import { type ReactNode, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { type AgentId, agentById } from "../lib/agents";
-import { colors } from "../theme/tokens";
+import { colors, currentScheme, themed } from "../theme/tokens";
 import { Text } from "./Text";
 
 const INK = "#11140a";
@@ -293,9 +293,18 @@ export function AgentAvatar({
     </View>
   );
   // Los personajes de paleta oscura (el humo de El Recordatorio) se pierden
-  // sobre el fondo oscuro de la app: van sobre una baldosa clara.
-  if ((palette ?? look.palette) !== "humo") return figure;
-  return <View style={[s.tile, { padding: size * 0.1 }]}>{figure}</View>;
+  // sobre el fondo oscuro de la app, y los crema (La Agenda, El Banco) sobre el
+  // claro: van sobre una baldosa que los separa del fondo.
+  const name = palette ?? look.palette;
+  const scheme = currentScheme();
+  const tile =
+    name === "humo" && scheme === "dark"
+      ? s.tile
+      : name === "crema" && scheme === "light"
+        ? s.tileDark
+        : null;
+  if (!tile) return figure;
+  return <View style={[tile, { padding: size * 0.1 }]}>{figure}</View>;
 }
 
 /** Avatar y nombre en una línea chica (para decir quién propone cada paso). */
@@ -319,12 +328,19 @@ export function AgentTag({
   );
 }
 
-const s = StyleSheet.create({
-  tile: {
-    backgroundColor: "#d8d7cd",
-    borderRadius: 10,
-    alignSelf: "flex-start",
-  },
-  tag: { flexDirection: "row", alignItems: "center", gap: 6 },
-  tagName: { color: colors.ink2, fontSize: 12, fontWeight: "600" },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    tile: {
+      backgroundColor: "#d8d7cd",
+      borderRadius: 10,
+      alignSelf: "flex-start",
+    },
+    tileDark: {
+      backgroundColor: "#45483c",
+      borderRadius: 10,
+      alignSelf: "flex-start",
+    },
+    tag: { flexDirection: "row", alignItems: "center", gap: 6 },
+    tagName: { color: colors.ink2, fontSize: 12, fontWeight: "600" },
+  }),
+);

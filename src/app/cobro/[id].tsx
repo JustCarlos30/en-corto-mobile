@@ -8,7 +8,7 @@ import { useApi } from "../../hooks/useApi";
 import { formatDateTime, formatMoney, maskedPhone } from "../../lib/format";
 import { CHARGE_CLOSED, chargeSettled, pollUntil } from "../../lib/settle";
 import { useAppEvents } from "../../state/events";
-import { colors } from "../../theme/tokens";
+import { colors, themed } from "../../theme/tokens";
 import { AgentAvatar } from "../../ui/AgentAvatar";
 import {
   Button,
@@ -126,7 +126,7 @@ export default function CobroDetalle() {
         <RefreshControl
           refreshing={charge.refreshing}
           onRefresh={() => charge.reload()}
-          tintColor={colors.accent}
+          tintColor={colors.accentText}
         />
       }
     >
@@ -238,18 +238,20 @@ export default function CobroDetalle() {
   );
 }
 
-const s = StyleSheet.create({
-  wrap: { paddingTop: 16, gap: 16 },
-  hero: { gap: 10, paddingVertical: 8 },
-  amount: {
-    color: colors.ink,
-    fontSize: 44,
-    fontWeight: "700",
-    letterSpacing: -1,
-    fontVariant: ["tabular-nums"],
-  },
-  signed: { flexDirection: "row", alignItems: "center", gap: 10 },
-  verified: { color: colors.accent, fontSize: 15, fontWeight: "600" },
-  link: { color: colors.accent, fontSize: 15, fontWeight: "600" },
-  actions: { gap: 10 },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    wrap: { paddingTop: 16, gap: 16 },
+    hero: { gap: 10, paddingVertical: 8 },
+    amount: {
+      color: colors.ink,
+      fontSize: 44,
+      fontWeight: "700",
+      letterSpacing: -1,
+      fontVariant: ["tabular-nums"],
+    },
+    signed: { flexDirection: "row", alignItems: "center", gap: 10 },
+    verified: { color: colors.accentText, fontSize: 15, fontWeight: "600" },
+    link: { color: colors.accentText, fontSize: 15, fontWeight: "600" },
+    actions: { gap: 10 },
+  }),
+);

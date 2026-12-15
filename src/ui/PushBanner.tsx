@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { push, usePushBanner } from "../push";
 import { paidMoments, usePaidMoment } from "../state/paid";
-import { colors, radius } from "../theme/tokens";
+import { colors, radius, themed } from "../theme/tokens";
 import { Text } from "./Text";
 
 export function PushBanner() {
@@ -57,31 +57,33 @@ export function PushBanner() {
   );
 }
 
-const s = StyleSheet.create({
-  wrap: { position: "absolute", left: 12, right: 12, zIndex: 100 },
-  card: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderColor: colors.line,
-    borderWidth: 1,
-    borderRadius: radius.surface,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  paid: { borderColor: colors.accent },
-  text: { flex: 1, gap: 2 },
-  title: { color: colors.ink, fontSize: 15, fontWeight: "700" },
-  titlePaid: { color: colors.accent },
-  body: { color: colors.ink2, fontSize: 14 },
-  action: { color: colors.accent, fontSize: 14, fontWeight: "600" },
-  closeBtn: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: -8,
-  },
-  close: { color: colors.ink2, fontSize: 24, lineHeight: 26 },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    wrap: { position: "absolute", left: 12, right: 12, zIndex: 100 },
+    card: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderWidth: 1,
+      borderRadius: radius.surface,
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+    },
+    paid: { borderColor: colors.accent },
+    text: { flex: 1, gap: 2 },
+    title: { color: colors.ink, fontSize: 15, fontWeight: "700" },
+    titlePaid: { color: colors.accentText },
+    body: { color: colors.ink2, fontSize: 14 },
+    action: { color: colors.accentText, fontSize: 14, fontWeight: "600" },
+    closeBtn: {
+      width: 44,
+      height: 44,
+      alignItems: "center",
+      justifyContent: "center",
+      marginRight: -8,
+    },
+    close: { color: colors.ink2, fontSize: 24, lineHeight: 26 },
+  }),
+);

@@ -4,8 +4,9 @@ import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { usePush } from "../push";
-import { AuthProvider, useAuth } from "../state/auth";
+import { AuthProvider, type AuthStatus, useAuth } from "../state/auth";
 import { EventsProvider } from "../state/events";
+import { ThemeProvider, useTheme } from "../state/theme";
 import { colors } from "../theme/tokens";
 import { AlertsCollector } from "../ui/AlertsCollector";
 import { BackButton } from "../ui/BackButton";
@@ -14,7 +15,8 @@ import { Loading } from "../ui/kit";
 import { PushBanner } from "../ui/PushBanner";
 import { YaCayo } from "../ui/YaCayo";
 
-const header = {
+// Se arma al pintar: los colores dependen del tema.
+const header = () => ({
   headerStyle: { backgroundColor: colors.bg },
   headerTintColor: colors.ink,
   headerShadowVisible: false,
@@ -23,7 +25,10 @@ const header = {
     <BackButton canGoBack={p.canGoBack} />
   ),
   contentStyle: { backgroundColor: colors.bg },
-};
+});
+
+// Pantallas que traen su propio título grande: el encabezado solo da la flecha.
+const plain = { headerShown: true, title: "" };
 
 function Routes() {
   const { status } = useAuth();
@@ -46,9 +51,23 @@ function Routes() {
     );
   }
 
+  // La entrada se queda en oscuro (es la cara de la marca y otra persona la
+  // está rehaciendo); lo demás sigue la Apariencia elegida.
+  return (
+    <ThemeProvider force={status === "anonymous" ? "dark" : undefined}>
+      <AppStack status={status} />
+      <ThemedStatusBar />
+    </ThemeProvider>
+  );
+}
+
+// Dentro del ThemeProvider: así el encabezado y las pantallas leen la paleta ya
+// aplicada (si se armaran en Routes, saldrían con la anterior).
+function AppStack({ status }: { status: AuthStatus }) {
+  const operator = status === "operator";
   return (
     <EventsProvider enabled={operator}>
-      <Stack screenOptions={{ ...header, headerShown: false }}>
+      <Stack screenOptions={{ ...header(), headerShown: false }}>
         <Stack.Protected guard={status === "anonymous"}>
           <Stack.Screen name="login" />
         </Stack.Protected>
@@ -91,6 +110,14 @@ function Routes() {
             name="equipo"
             options={{ headerShown: true, title: "Tu equipo" }}
           />
+          <Stack.Screen name="agenda" options={plain} />
+          <Stack.Screen name="planes" options={plain} />
+          <Stack.Screen name="cobros" options={plain} />
+          <Stack.Screen name="pacientes" options={plain} />
+          <Stack.Screen name="ajustes" options={plain} />
+          <Stack.Screen name="historial" options={plain} />
+          <Stack.Screen name="conectores" options={plain} />
+          <Stack.Screen name="apariencia" options={plain} />
         </Stack.Protected>
       </Stack>
       {operator ? (
@@ -104,12 +131,16 @@ function Routes() {
   );
 }
 
+function ThemedStatusBar() {
+  const { scheme } = useTheme();
+  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
+}
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
         <Routes />
-        <StatusBar style="light" />
       </AuthProvider>
     </SafeAreaProvider>
   );

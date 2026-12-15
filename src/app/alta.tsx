@@ -1,11 +1,17 @@
-// Alta (sesión con alcance `signup`): borrador → resumen → confirmar.
-// Confirmar es el «Sí» del alta: activa la cuenta y registra la CLABE en pey.
-import { useEffect, useState } from "react";
+// Alta (sesión con alcance `signup`) como plática: En Corto se presenta, explica
+// qué hace y pide los datos uno por uno; El Banco pide la CLABE. Por dentro es
+// el mismo flujo de antes: borrador (PUT /signup/draft) → resumen → confirmar
+// (POST /signup/confirm), que activa la cuenta y registra la CLABE en pey. La
+// validación es la de lib/profile.ts, campo por campo (lib/onboarding-chat.ts).
+import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,27 +20,40 @@ import { ApiError, call, errorMessage } from "../api/errors";
 import type { SignupDraft } from "../api/types";
 import { formatMoney, pesosInput } from "../lib/format";
 import {
+  type ChatStep,
+  fieldError,
+  firstMissing,
+  nextStep,
+  type OnboardingContext,
+  STEP_SPECS,
+  transcript,
+} from "../lib/onboarding-chat";
+import {
   emptyProfileForm,
-  type ProfileErrors,
   type ProfileForm,
   validateProfileForm,
 } from "../lib/profile";
 import { useAuth } from "../state/auth";
 import { onboarding } from "../state/onboarding";
-import { Button, Card, ErrorBox, KV, Loading, Title, ui } from "../ui/kit";
-import { ProfileFields } from "../ui/ProfileFields";
+import { colors, radius, themed } from "../theme/tokens";
+import { BotLine, MyLine, TeamCard } from "../ui/ChatLines";
+import { Icon } from "../ui/Icon";
+import { Button, Card, ErrorBox, KV, Loading, ui } from "../ui/kit";
 import { DemoBanner } from "../ui/rows";
+import { Text } from "../ui/Text";
 
 export default function Alta() {
   const { refreshScope, logout } = useAuth();
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<ProfileForm>(emptyProfileForm);
-  const [errors, setErrors] = useState<ProfileErrors>({});
+  const [ctx, setCtx] = useState<OnboardingContext>({});
+  const [step, setStep] = useState<ChatStep>("name");
+  const [input, setInput] = useState("");
+  const [fieldErr, setFieldErr] = useState<string | null>(null);
   const [draft, setDraft] = useState<SignupDraft | null>(null);
-  const [savedDraft, setSavedDraft] = useState<SignupDraft | null>(null);
-  const [step, setStep] = useState<"form" | "summary">("form");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   useEffect(() => {
     call(api.GET("/signup/draft"))
@@ -44,8 +63,9 @@ export default function Alta() {
           return;
         }
         if (r.draft) {
-          setSavedDraft(r.draft);
-          setForm({
+          // Un borrador anterior: se retoma la plática donde falta (la CLABE
+          // siempre se vuelve a escribir).
+          const f: ProfileForm = {
             name: r.draft.name,
             clinic: r.draft.clinic,
             specialty: r.draft.specialty ?? "",
@@ -55,29 +75,39 @@ export default function Alta() {
               : "",
             clabe: "",
             holder: r.draft.holder,
-          });
+          };
+          setForm(f);
+          setCtx({ savedClabe: r.draft.clabeMasked });
+          setStep(firstMissing(f));
         }
       })
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setLoading(false));
   }, [refreshScope]);
 
-  async function save() {
-    const v = validateProfileForm(form, { clabeRequired: true });
+  // Al llegar a un paso, el cuadro trae lo que ya había (para corregir).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al cambiar de paso.
+  useEffect(() => {
+    if (step !== "summary") setInput(form[step]);
+    setFieldErr(null);
+  }, [step]);
+
+  async function save(f: ProfileForm) {
+    const v = validateProfileForm(f, { clabeRequired: true });
     if (!v.ok) {
-      setErrors(v.errors);
+      // No debería pasar (cada campo ya se revisó): se regresa al primero mal.
+      setStep(Object.keys(v.errors)[0] as keyof ProfileForm);
       return;
     }
-    setErrors({});
     setBusy(true);
     setError(null);
+    setDraft(null);
     try {
       const { clabe, ...rest } = v.values;
       const r = await call(
         api.PUT("/signup/draft", { body: { ...rest, clabe: clabe as string } }),
       );
       setDraft(r.draft);
-      setStep("summary");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         await refreshScope();
@@ -87,6 +117,24 @@ export default function Alta() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function answer(value: string) {
+    if (step === "summary") return;
+    const err = fieldError(step, value);
+    if (err) {
+      setFieldErr(err);
+      return;
+    }
+    const f = {
+      ...form,
+      [step]: step === "clabe" ? value.replace(/\D/g, "") : value.trim(),
+    };
+    setForm(f);
+    setError(null);
+    const next = nextStep(step);
+    setStep(next);
+    if (next === "summary") void save(f);
   }
 
   async function confirm() {
@@ -104,86 +152,228 @@ export default function Alta() {
     }
   }
 
+  const lines = transcript(step, form, ctx);
+  const spec = step === "summary" ? null : STEP_SPECS[step];
+
   return (
     <SafeAreaView style={ui.page}>
       <DemoBanner />
+      <View style={s.head}>
+        <Text style={s.headTitle} accessibilityRole="header">
+          Tu alta en En Corto
+        </Text>
+        <Button
+          label="Usar otra cuenta"
+          kind="ghost"
+          compact
+          onPress={logout}
+        />
+      </View>
       <KeyboardAvoidingView
         style={ui.grow}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={[ui.pad, s.wrap]}
+          ref={scroll}
+          contentContainerStyle={s.list}
           keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() =>
+            scroll.current?.scrollToEnd({ animated: true })
+          }
         >
           {loading ? (
             <Loading />
-          ) : step === "form" ? (
+          ) : (
             <>
-              <Title sub="Con esto mandamos tus cobros por CoDi a la cuenta que elijas.">
-                Tu consultorio
-              </Title>
-              <ProfileFields
-                form={form}
-                errors={errors}
-                onChange={(p) => setForm((f) => ({ ...f, ...p }))}
-                clabeHelp={
-                  savedDraft
-                    ? `Por seguridad vuelve a escribirla (guardada: ${savedDraft.clabeMasked}).`
-                    : "Revisamos el dígito de control antes de guardar."
-                }
-              />
-              {error ? <ErrorBox message={error} /> : null}
-              <Button
-                label="Revisar"
-                onPress={save}
-                busy={busy}
-                style={s.cta}
-              />
-              <Button label="Usar otro número" kind="ghost" onPress={logout} />
+              {lines.map((m, i) => {
+                if (m.from === "tu")
+                  return <MyLine key={m.key} text={m.text} />;
+                const prev = lines[i - 1];
+                return (
+                  <BotLine
+                    key={m.key}
+                    from={m.from}
+                    text={m.text}
+                    showAvatar={!prev || prev.from !== m.from}
+                  >
+                    {m.card === "team" ? <TeamCard /> : null}
+                  </BotLine>
+                );
+              })}
+              {fieldErr && spec ? (
+                <BotLine from={spec.agent} showAvatar={false}>
+                  <View style={s.errBubble} accessibilityRole="alert">
+                    <Text style={s.errText}>{fieldErr}</Text>
+                  </View>
+                </BotLine>
+              ) : null}
+              {step === "summary" ? (
+                <BotLine from="en-corto" showAvatar={false}>
+                  {busy && !draft ? (
+                    <Loading label="Guardando…" />
+                  ) : draft ? (
+                    <Card style={s.summary}>
+                      <KV k="Nombre" v={draft.name} />
+                      <KV k="Consultorio" v={draft.clinic} />
+                      {draft.specialty ? (
+                        <KV k="Especialidad" v={draft.specialty} />
+                      ) : null}
+                      <KV k="Precio" v={formatMoney(draft.priceMinor)} />
+                      <KV
+                        k="Anticipo"
+                        v={
+                          draft.depositMinor
+                            ? formatMoney(draft.depositMinor)
+                            : "Sin anticipo"
+                        }
+                      />
+                      <KV k="CLABE" v={draft.clabeMasked} />
+                      <KV k="Titular" v={draft.holder} />
+                      {error ? <ErrorBox message={error} /> : null}
+                      <View style={s.actions}>
+                        <Button
+                          label="Confirmar alta"
+                          onPress={confirm}
+                          busy={busy}
+                        />
+                        <Button
+                          label="Corregir"
+                          kind="secondary"
+                          onPress={() => setStep("name")}
+                          disabled={busy}
+                        />
+                      </View>
+                    </Card>
+                  ) : error ? (
+                    <ErrorBox message={error} onRetry={() => void save(form)} />
+                  ) : null}
+                </BotLine>
+              ) : null}
+              {error && step !== "summary" ? (
+                <ErrorBox message={error} />
+              ) : null}
             </>
-          ) : draft ? (
-            <>
-              <Title sub="Revisa que todo esté bien. Al confirmar se activa tu cuenta y registramos tu CLABE con el banco. Después puedes conectar tu calendario.">
-                ¿Todo bien?
-              </Title>
-              <Card>
-                <KV k="Nombre" v={draft.name} />
-                <KV k="Consultorio" v={draft.clinic} />
-                {draft.specialty ? (
-                  <KV k="Especialidad" v={draft.specialty} />
-                ) : null}
-                <KV k="Precio" v={formatMoney(draft.priceMinor)} />
-                <KV
-                  k="Anticipo"
-                  v={
-                    draft.depositMinor
-                      ? formatMoney(draft.depositMinor)
-                      : "Sin anticipo"
-                  }
-                />
-                <KV k="CLABE" v={draft.clabeMasked} />
-                <KV k="Titular" v={draft.holder} />
-              </Card>
-              {error ? <ErrorBox message={error} /> : null}
-              <View style={s.actions}>
-                <Button label="Confirmar alta" onPress={confirm} busy={busy} />
-                <Button
-                  label="Corregir"
-                  kind="secondary"
-                  onPress={() => setStep("form")}
-                  disabled={busy}
-                />
-              </View>
-            </>
-          ) : null}
+          )}
         </ScrollView>
+        {spec && !loading ? (
+          <View style={s.composerWrap}>
+            {spec.optional ? (
+              <Pressable
+                onPress={() => answer("")}
+                accessibilityRole="button"
+                accessibilityLabel={spec.optional.skipLabel}
+                style={s.skip}
+              >
+                <Text style={s.skipText}>{spec.optional.skipLabel}</Text>
+              </Pressable>
+            ) : null}
+            <View style={s.composer}>
+              <TextInput
+                key={step}
+                value={input}
+                onChangeText={(t) => {
+                  setInput(step === "clabe" ? t.replace(/[^\d\s-]/g, "") : t);
+                  if (fieldErr) setFieldErr(null);
+                }}
+                onSubmitEditing={() => answer(input)}
+                placeholder={spec.placeholder}
+                placeholderTextColor={colors.ink3}
+                keyboardType={spec.keyboard ?? "default"}
+                maxLength={spec.maxLength}
+                autoComplete={spec.autoComplete}
+                autoFocus
+                returnKeyType="send"
+                style={[s.input, fieldErr ? s.inputErr : null]}
+                accessibilityLabel={`Tu respuesta: ${spec.placeholder}`}
+                accessibilityHint={fieldErr ?? undefined}
+              />
+              <Pressable
+                onPress={() => answer(input)}
+                disabled={!input.trim()}
+                accessibilityRole="button"
+                accessibilityLabel="Enviar respuesta"
+                accessibilityState={{ disabled: !input.trim() }}
+                style={[s.send, !input.trim() && s.sendOff]}
+              >
+                <Icon name="enviar" size={22} color={colors.accentInk} />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const s = StyleSheet.create({
-  wrap: { paddingTop: 12 },
-  cta: { marginTop: 8, marginBottom: 8 },
-  actions: { gap: 10, marginTop: 16 },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    head: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingLeft: 20,
+      paddingRight: 8,
+      paddingVertical: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.line,
+    },
+    headTitle: { color: colors.ink, fontSize: 17, fontWeight: "700" },
+    list: { padding: 16, gap: 12, paddingBottom: 24 },
+    summary: { alignSelf: "stretch", gap: 2 },
+    actions: { gap: 10, marginTop: 12 },
+    errBubble: {
+      borderColor: colors.danger,
+      borderWidth: 1,
+      borderRadius: radius.bubble,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+    },
+    errText: { color: colors.danger, fontSize: 15, lineHeight: 21 },
+    composerWrap: {
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+      paddingTop: 8,
+      gap: 8,
+    },
+    skip: {
+      alignSelf: "flex-start",
+      marginLeft: 12,
+      minHeight: 44,
+      justifyContent: "center",
+      paddingHorizontal: 14,
+      borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.ink3,
+    },
+    skipText: { color: colors.ink, fontSize: 14, fontWeight: "600" },
+    composer: {
+      flexDirection: "row",
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingBottom: 12,
+      alignItems: "flex-end",
+    },
+    input: {
+      fontFamily: "HankenGrotesk_400Regular",
+      flex: 1,
+      minHeight: 48,
+      borderRadius: 24,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+      color: colors.ink,
+      fontSize: 17,
+      paddingHorizontal: 18,
+    },
+    inputErr: { borderColor: colors.danger },
+    send: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    sendOff: { opacity: 0.45 },
+  }),
+);

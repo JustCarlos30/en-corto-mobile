@@ -20,7 +20,7 @@ import { formatDateTime, relativeAgo } from "../lib/format";
 import { sortPending } from "../lib/plans";
 import { alerts, useAlerts } from "../state/alerts";
 import { useAppEvents } from "../state/events";
-import { colors, radius } from "../theme/tokens";
+import { colors, radius, themed } from "../theme/tokens";
 import {
   Button,
   Card,
@@ -180,7 +180,7 @@ export default function Avisos() {
             void plans.reload();
             void unknown.reload({ silent: true });
           }}
-          tintColor={colors.accent}
+          tintColor={colors.accentText}
         />
       }
     >
@@ -252,20 +252,22 @@ export default function Avisos() {
   );
 }
 
-const s = StyleSheet.create({
-  row: { gap: 6 },
-  unread: { borderColor: colors.accent },
-  rowHead: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: 10,
-  },
-  title: { color: colors.ink, fontSize: 17, fontWeight: "600", flex: 1 },
-  foot: {
-    color: colors.ink3,
-    fontSize: 13,
-    textAlign: "center",
-    borderRadius: radius.pill,
-  },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    row: { gap: 6 },
+    unread: { borderColor: colors.accent },
+    rowHead: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      gap: 10,
+    },
+    title: { color: colors.ink, fontSize: 17, fontWeight: "600", flex: 1 },
+    foot: {
+      color: colors.ink3,
+      fontSize: 13,
+      textAlign: "center",
+      borderRadius: radius.pill,
+    },
+  }),
+);
