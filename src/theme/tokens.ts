@@ -5,12 +5,10 @@ export const colors = {
   line: "#2a2d22",
   ink: "#f2f3ec",
   ink2: "#a9ac9e",
-  ink3: "#7d8072",
+  // Pasa AA (5.1:1) sobre `surface` también para texto chico.
+  ink3: "#8c8f80",
   accent: "#c8f135",
   accentInk: "#0e0f0c",
-  waIn: "#202c33",
-  waOut: "#005c4b",
-  waInk: "#e9edef",
   // Solo para errores y acciones que no se deshacen (no está en la landing).
   danger: "#ff8a7a",
 } as const;
