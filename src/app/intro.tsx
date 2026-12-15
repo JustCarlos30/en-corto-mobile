@@ -1,10 +1,11 @@
 // «¿Qué es En Corto?»: cuatro pantallas cortas antes de entrar con Google. Se
 // puede saltar; al final, «Entrar con Google» lleva al login y lo arranca (el
 // flujo de Google es el de siempre: lib/google-login.ts y state/auth.tsx).
-import { router } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
+  BackHandler,
   Easing,
   PanResponder,
   Pressable,
@@ -12,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { introBack } from "../lib/hardware-back";
 import { INTRO_KEY, INTRO_SLIDES, nextSlide } from "../lib/intro";
 import { localStore } from "../state/local";
 import { colors, radius, themed } from "../theme/tokens";
@@ -57,6 +59,19 @@ export default function Intro() {
   goRef.current = go;
   const iRef = useRef(i);
   iRef.current = i;
+
+  // «Atrás» del sistema: de la pantalla N a la N−1; en la primera, el sistema.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        const d = introBack(iRef.current);
+        if (d.kind !== "goto") return false;
+        goRef.current(d.to);
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
 
   const pan = useRef(
     PanResponder.create({
