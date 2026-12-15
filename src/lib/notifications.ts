@@ -43,7 +43,7 @@ export const PUSH_PREFS: readonly {
     key: "planCreated",
     type: "plan.created",
     label: "Lo que tu equipo propone",
-    help: "Cuando hay un plan esperando tu sí.",
+    help: "Cuando hay algo esperando tu sí.",
   },
   {
     key: "chatMessage",
@@ -174,7 +174,7 @@ export function bannerAction(type: PushType): string {
     case "payment.verified":
       return "Ver cobro";
     case "plan.created":
-      return "Revisar plan";
+      return "Revisar";
     case "chat.message":
       return "Abrir chat";
     case "patient.alert":

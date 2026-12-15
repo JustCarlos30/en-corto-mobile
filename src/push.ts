@@ -100,7 +100,7 @@ export function usePush(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
     registerDevice().catch(() => {
-      // Sin permiso o sin red: la app sigue; los avisos llegan por SSE y WhatsApp.
+      // Sin permiso o sin red: la app sigue; los avisos llegan por la conexión en vivo.
     });
     // Tras montar la navegación protegida: aplica el toque pendiente.
     const t = setTimeout(() => push.setReady(true), 0);

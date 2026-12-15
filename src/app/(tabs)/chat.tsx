@@ -1,4 +1,4 @@
-// Chat con En Corto (el asistente). La respuesta no llega en la respuesta HTTP: llega
+// Chat con En Corto (el equipo). La respuesta no llega en la respuesta HTTP: llega
 // como evento `chat.message` y se recarga el historial.
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -63,10 +63,10 @@ function Bubble({ m }: { m: ChatMessage }) {
               })
             }
             accessibilityRole="link"
-            accessibilityLabel="Ver el plan en Planes"
+            accessibilityLabel="Ver lo que propone, por aprobar"
             style={s.planLink}
           >
-            <Text style={s.planLinkText}>Ver plan →</Text>
+            <Text style={s.planLinkText}>Ver por aprobar →</Text>
           </Pressable>
         ) : null}
         <Text

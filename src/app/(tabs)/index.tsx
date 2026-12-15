@@ -155,7 +155,7 @@ export default function Hoy() {
         <Card
           style={s.plan}
           onPress={() => router.push("/planes")}
-          label={`${summaryText.title}. Abrir planes.`}
+          label={`${summaryText.title}. Ver lo que está por aprobar.`}
         >
           <Text style={ui.strong}>{summaryText.title}</Text>
           <Text style={ui.ink2}>{summaryText.text}</Text>

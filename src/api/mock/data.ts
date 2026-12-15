@@ -237,24 +237,24 @@ export function seed(now: number): Seed {
   ];
 
   const chat: ChatMessage[] = [
-    ["operadora", "whatsapp", "Cobra a mis pacientes de hoy", "09:00"],
+    ["operadora", "app", "Cobra a mis pacientes de hoy", "09:00"],
     [
       "asistente",
-      "whatsapp",
+      "app",
       "Hoy tienes 12 citas: 12 cobros CoDi de $550. ¿Los mando?",
       "09:00",
     ],
-    ["operadora", "whatsapp", "Sí", "09:01"],
+    ["operadora", "app", "Sí", "09:01"],
     [
       "asistente",
-      "whatsapp",
+      "app",
       "¡Ya cayó! Ana López pagó $550 y su cita quedó apartada.",
       "09:20",
     ],
-    ["operadora", "whatsapp", "Luis dice que ya pagó", "13:40"],
+    ["operadora", "app", "Luis dice que ya pagó", "13:40"],
     [
       "asistente",
-      "whatsapp",
+      "app",
       "Lo revisé con el banco: el pago de Luis todavía no llega. Sigue pendiente.",
       "13:40",
     ],

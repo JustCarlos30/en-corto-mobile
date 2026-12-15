@@ -149,7 +149,7 @@ describe("con la app abierta", () => {
     push.handleForeground(
       notification("n5", { type: "plan.created", planId: "p" }),
     );
-    expect(push.getBanner()?.action).toBe("Revisar plan");
+    expect(push.getBanner()?.action).toBe("Revisar");
     push.setReady(false);
     expect(push.getBanner()).toBeNull();
   });

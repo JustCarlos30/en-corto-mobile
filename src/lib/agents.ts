@@ -30,7 +30,7 @@ export const AGENTS: readonly Agent[] = [
   {
     id: "en-corto",
     name: "En Corto",
-    does: "Habla contigo y arma el plan: qué cobrar, a quién y cuánto. Manda los cobros CoDi que apruebes.",
+    does: "Habla contigo y te propone qué cobrar, a quién y cuánto. Manda los cobros CoDi que apruebes.",
     never: "Cobrar sin tu «sí». Primero te enseña a quién y cuánto.",
     ai: true,
   },

@@ -60,7 +60,7 @@ export function ChargeActions({ charge }: { charge: Charge }) {
             key={k}
             label={QUICK_LABEL[k]}
             kind="secondary"
-            hint="Arma un plan que tú apruebas"
+            hint="Lo preparo y tú lo apruebas"
             onPress={() => run(k, charge)}
           />
         ))}

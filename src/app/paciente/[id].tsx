@@ -72,7 +72,7 @@ export default function PacienteDetalle() {
         <Button
           label="Nueva cita y cobro"
           kind="secondary"
-          hint="Arma un plan para cobrarle sin escribirle al asistente"
+          hint="Prepara el cobro para que lo apruebes, sin escribirle a En Corto"
           disabled={!p.consent}
           onPress={() =>
             router.push({
