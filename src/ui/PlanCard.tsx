@@ -22,52 +22,160 @@ import {
   planOrigin,
   remainingMs,
   selectableSteps,
-  stepBadge,
-  toggleStep,
 } from "../lib/plans";
+import {
+  FOLD_FROM,
+  groupNote,
+  groupSteps,
+  groupTone,
+  stepCount,
+  stepNote,
+  stepTone,
+} from "../lib/process";
 import { pollUntil } from "../lib/settle";
 import { push } from "../push";
 import { useAppEvents } from "../state/events";
 import { colors, themed } from "../theme/tokens";
 import { AgentTag } from "./AgentAvatar";
-import { Button, Card, Checkbox, Chip, ErrorBox, Loading, ui } from "./kit";
+import { Button, Card, Chip, ErrorBox, ui } from "./kit";
+import { PickBox, ProcessFold, ProcessRow, Working } from "./Process";
 import { Text } from "./Text";
 
-/** Quién propone el paso: el agente según el tipo de paso (lib/agents.ts). */
-function StepAgent({ step }: { step: PlanStep }) {
-  return (
-    <View style={s.agent}>
-      <AgentTag id={agentForStep(step).id} />
-    </View>
-  );
+/** Elegir pasos por aprobar: cuáles están marcados y cómo cambiarlos. */
+interface Pick {
+  selected: ReadonlySet<number>;
+  set: (ns: readonly number[], on: boolean) => void;
+  disabled: boolean;
 }
 
-export function StepLine({ step }: { step: PlanStep }) {
-  const st = stepBadge(step);
-  const warn = isWarning(step);
-  // Una etapa larga («Mandado, esperando al banco») va debajo, no aprieta el texto.
-  const long = st.label.length > 12;
+function StepRow({
+  step,
+  status,
+  running,
+  pick,
+  child,
+  last,
+}: {
+  step: PlanStep;
+  status: Plan["status"];
+  running?: boolean;
+  pick?: Pick;
+  /** Dentro de un grupo abierto: sin la cara del agente. */
+  child?: boolean;
+  last?: boolean;
+}) {
+  const tone = stepTone(step, status, running);
   // «Programado para HH:MM» ya lo dice la etapa: no se repite en el resultado.
   const result =
     step.result && !/^Programado para/.test(step.result) ? step.result : null;
   return (
-    <View style={s.stepLine}>
-      <Text style={s.stepN}>{step.n}.</Text>
-      <View style={ui.grow}>
-        <Text style={ui.ink}>{step.summary}</Text>
-        {result ? (
-          <Text style={warn ? s.warn : ui.ink3}>{plainText(result)}</Text>
-        ) : null}
-        {long ? (
-          <View style={s.stage}>
-            <Chip label={st.label} tone={st.tone} />
-          </View>
-        ) : null}
-        <StepAgent step={step} />
-      </View>
-      {long ? null : <Chip label={st.label} tone={st.tone} />}
+    <ProcessRow
+      agent={child ? undefined : agentForStep(step).id}
+      text={step.summary}
+      note={stepNote(step, status, running)}
+      tone={tone}
+      last={last}
+      right={
+        pick && step.state === "pending" ? (
+          <PickBox
+            checked={pick.selected.has(step.n)}
+            onToggle={() => pick.set([step.n], !pick.selected.has(step.n))}
+            disabled={pick.disabled}
+            label={`Paso ${step.n}: ${step.summary}`}
+          />
+        ) : undefined
+      }
+    >
+      {result ? (
+        <Text style={isWarning(step) ? s.warn : s.result}>
+          {plainText(result)}
+        </Text>
+      ) : null}
+    </ProcessRow>
+  );
+}
+
+/**
+ * Los pasos de un plan como proceso: quién hace cada uno y en qué va. Cuatro o
+ * más pasos seguidos del mismo tipo se pliegan en un renglón («12 cobros CoDi»)
+ * que se abre al tocarlo.
+ */
+export function PlanSteps({
+  plan,
+  running,
+  pick,
+}: {
+  plan: Plan;
+  /** Ya se aprobó y el worker lo está ejecutando. */
+  running?: boolean;
+  pick?: Pick;
+}) {
+  const groups = groupSteps(plan.steps);
+  return (
+    <View style={s.steps}>
+      {groups.map((g, gi) => {
+        const lastGroup = gi === groups.length - 1;
+        if (g.steps.length < FOLD_FROM)
+          return g.steps.map((st, i) => (
+            <StepRow
+              key={st.n}
+              step={st}
+              status={plan.status}
+              running={running}
+              pick={pick}
+              last={lastGroup && i === g.steps.length - 1}
+            />
+          ));
+        const open = g.steps
+          .filter((st) => st.state === "pending")
+          .map((st) => st.n);
+        const chosen = pick ? open.filter((n) => pick.selected.has(n)) : [];
+        const title = stepCount(g.kind, g.steps.length);
+        return (
+          <ProcessFold
+            key={g.key}
+            agent={g.agent}
+            title={title}
+            last={lastGroup}
+            tone={groupTone(
+              g.steps.map((st) => stepTone(st, plan.status, running)),
+            )}
+            note={groupNote(
+              g.steps.map((st) => stepNote(st, plan.status, running)),
+            )}
+            right={
+              pick && open.length ? (
+                <PickBox
+                  checked={chosen.length === open.length}
+                  partial={chosen.length > 0 && chosen.length < open.length}
+                  onToggle={() => pick.set(open, chosen.length !== open.length)}
+                  disabled={pick.disabled}
+                  label={`${title}: todos`}
+                />
+              ) : undefined
+            }
+          >
+            {g.steps.map((st, i) => (
+              <StepRow
+                key={st.n}
+                step={st}
+                status={plan.status}
+                running={running}
+                pick={pick}
+                child
+                last={i === g.steps.length - 1}
+              />
+            ))}
+          </ProcessFold>
+        );
+      })}
     </View>
   );
+}
+
+/** Un paso suelto con su agente y su estado (historial y listas). */
+export function StepLine({ step }: { step: PlanStep }) {
+  return <StepRow step={step} status="done" last />;
 }
 
 function PendingPlan({
@@ -159,30 +267,22 @@ function PendingPlan({
       <Text style={s.planLead}>
         {origin.patientRequest
           ? "Tu paciente pidió este cambio. Si lo apruebas, la cita se mueve; si no, sigue igual."
-          : open.length === 1
-            ? "Nada se hace hasta que lo apruebes."
-            : `Tu equipo propone ${open.length} cosas. Elige cuáles apruebas; nada se hace antes.`}
+          : "Nada se hace hasta que lo apruebes."}
       </Text>
 
-      {plan.steps.map((step) =>
-        step.state === "pending" ? (
-          <Checkbox
-            key={step.n}
-            checked={selected.has(step.n)}
-            onToggle={() => setSelected((sel) => toggleStep(sel, step.n))}
-            disabled={!actionable || !!busy}
-            label={`Paso ${step.n}: ${step.summary}`}
-          >
-            <Text style={ui.ink}>
-              <Text style={s.stepN}>{step.n}. </Text>
-              {step.summary}
-            </Text>
-            <StepAgent step={step} />
-          </Checkbox>
-        ) : (
-          <StepLine key={step.n} step={step} />
-        ),
-      )}
+      <PlanSteps
+        plan={plan}
+        pick={{
+          selected,
+          disabled: !actionable || !!busy,
+          set: (ns, on) =>
+            setSelected((sel) => {
+              const next = new Set(sel);
+              for (const n of ns) on ? next.add(n) : next.delete(n);
+              return next;
+            }),
+        }}
+      />
 
       {plan.missing?.length ? (
         <View style={s.missing}>
@@ -218,21 +318,24 @@ function PendingPlan({
         ) : (
           <View style={s.actions}>
             <Button
-              label={open.length > 1 ? "Aprobar todo" : "Aprobar"}
-              hint="Hace todo lo que propone"
-              onPress={() => approve(true)}
+              label={
+                open.length === 1
+                  ? "Aprobar"
+                  : chosen === open.length
+                    ? "Aprobar todo"
+                    : chosen === 0
+                      ? "Elige qué aprobar"
+                      : `Aprobar ${chosen} de ${open.length}`
+              }
+              hint={
+                chosen === open.length
+                  ? "Hace todo lo que propone"
+                  : "Hace solo los pasos marcados"
+              }
+              onPress={() => approve(chosen === open.length)}
               busy={busy === "approve"}
-              disabled={!!busy}
+              disabled={!!busy || chosen === 0}
             />
-            {open.length > 1 ? (
-              <Button
-                label={`Aprobar seleccionados (${chosen})`}
-                kind="secondary"
-                hint="Ejecuta solo los pasos marcados"
-                onPress={() => approve(false)}
-                disabled={!!busy || chosen === 0 || chosen === open.length}
-              />
-            ) : null}
             <Button
               label="Rechazar"
               kind="ghost"
@@ -254,11 +357,9 @@ function PendingPlan({
 function RunningPlan({ plan }: { plan: Plan }) {
   return (
     <Card style={s.planCard}>
-      <Text style={ui.strong}>Aprobado. Lo estoy haciendo…</Text>
-      {plan.steps.map((st) => (
-        <StepLine key={st.n} step={st} />
-      ))}
-      <Loading label="Te muestro el resultado en cuanto termine." />
+      <Text style={ui.strong}>Aprobado</Text>
+      <PlanSteps plan={plan} running />
+      <Working agent="en-corto" text="Te aviso aquí en cuanto termine." />
     </Card>
   );
 }
@@ -338,18 +439,9 @@ export function PlanCard({
 export function PlanSummary({ plan }: { plan: Plan }) {
   const title = planEndedTitle(plan, Date.now());
   return (
-    <Card style={plan.status === "done" ? s.result : s.planCard}>
+    <Card style={plan.status === "done" ? s.done : s.planCard}>
       <Text style={ui.strong}>{title}</Text>
-      {plan.steps.map((st) => (
-        <StepLine
-          key={st.n}
-          step={
-            plan.status !== "done" && st.state === "pending"
-              ? { ...st, state: "skipped" }
-              : st
-          }
-        />
-      ))}
+      <PlanSteps plan={plan} />
     </Card>
   );
 }
@@ -372,7 +464,8 @@ export function InlinePlan({ planId }: { planId: string }) {
     if (id === planId) void plan.reload({ silent: true });
   });
 
-  if (plan.loading) return <Loading label="Cargando…" />;
+  if (plan.loading)
+    return <Working agent="en-corto" text="Cargando lo que propone…" />;
   if (!plan.data)
     return (
       <ErrorBox
@@ -396,15 +489,15 @@ export function InlinePlan({ planId }: { planId: string }) {
 
 const s = themed(() =>
   StyleSheet.create({
-    stage: { alignSelf: "flex-start", marginTop: 6 },
-    planCard: { gap: 6, marginBottom: 12, borderColor: colors.ink3 },
+    steps: { marginTop: 8 },
+    planCard: { gap: 6, marginBottom: 12 },
     planFocus: { borderColor: colors.accent },
     planHead: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
     },
-    planLead: { color: colors.ink2, fontSize: 15, marginVertical: 6 },
+    planLead: { color: colors.ink3, fontSize: 13, marginTop: 2 },
     countdown: {
       color: colors.ink,
       fontSize: 14,
@@ -412,14 +505,7 @@ const s = themed(() =>
       fontVariant: ["tabular-nums"],
     },
     countdownLow: { color: colors.danger },
-    stepLine: {
-      flexDirection: "row",
-      gap: 8,
-      alignItems: "flex-start",
-      paddingVertical: 6,
-    },
-    stepN: { color: colors.ink3, fontWeight: "700" },
-    agent: { marginTop: 6 },
+    result: { color: colors.ink3, fontSize: 13, lineHeight: 18, marginTop: 2 },
     warn: { color: colors.danger, fontSize: 13, lineHeight: 18 },
     missing: {
       borderTopColor: colors.line,
@@ -430,6 +516,6 @@ const s = themed(() =>
     },
     missingTitle: { color: colors.ink, fontWeight: "600", fontSize: 15 },
     actions: { gap: 10, marginTop: 12 },
-    result: { gap: 4, marginBottom: 12, borderColor: colors.accent },
+    done: { gap: 4, marginBottom: 12, borderColor: colors.accent },
   }),
 );

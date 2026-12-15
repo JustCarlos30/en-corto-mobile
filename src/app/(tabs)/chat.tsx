@@ -4,8 +4,6 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,8 +23,10 @@ import { useAppEvents } from "../../state/events";
 import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
 import { Icon } from "../../ui/Icon";
+import { KeyboardScreen } from "../../ui/KeyboardScreen";
 import { Button, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
 import { InlinePlan } from "../../ui/PlanCard";
+import { Working } from "../../ui/Process";
 import { TeamHeader } from "../../ui/TeamHeader";
 import { Text } from "../../ui/Text";
 
@@ -59,23 +59,8 @@ function Bubble({ m }: { m: ChatMessage }) {
         accessible
         accessibilityLabel={`${mine ? "Tú" : "En Corto"}: ${m.text}. ${meta}`}
       >
-        {mine ? null : <AgentTag id="en-corto" background={colors.surface} />}
+        {mine ? null : <AgentTag id="en-corto" background={colors.bg} />}
         <Text style={[s.text, mine && s.textOut]}>{m.text}</Text>
-        {m.planId ? (
-          <Pressable
-            onPress={() =>
-              router.push({
-                pathname: "/planes",
-                params: { plan: m.planId as string },
-              })
-            }
-            accessibilityRole="link"
-            accessibilityLabel="Ver lo que propone, por aprobar"
-            style={s.planLink}
-          >
-            <Text style={s.planLinkText}>Ver por aprobar →</Text>
-          </Pressable>
-        ) : null}
         <Text
           style={[
             s.meta,
@@ -234,11 +219,7 @@ export default function Chat() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={ui.page}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={90}
-    >
+    <KeyboardScreen style={ui.page}>
       <TeamHeader team={team} quiet={quiet} />
       {loading ? (
         <Loading />
@@ -257,9 +238,10 @@ export default function Chat() {
           onEndReachedThreshold={0.3}
           ListHeaderComponent={
             waiting ? (
-              <Text style={s.typing} accessibilityLiveRegion="polite">
-                En Corto está escribiendo…
-              </Text>
+              <Working
+                agent="en-corto"
+                text="Leyendo tu mensaje y armando la propuesta…"
+              />
             ) : undefined
           }
           ListFooterComponent={
@@ -359,7 +341,7 @@ export default function Chat() {
           )}
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 
@@ -377,16 +359,15 @@ const s = themed(() =>
     },
     fadeStep: { flex: 1, backgroundColor: colors.bg },
     short: {
-      minHeight: 40,
+      minHeight: 36,
       justifyContent: "center",
       paddingHorizontal: 14,
       borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: colors.line,
-      backgroundColor: colors.surface,
     },
-    shortPressed: { borderColor: colors.ink3 },
-    shortText: { color: colors.ink, fontSize: 14, fontWeight: "600" },
+    shortPressed: { backgroundColor: colors.surface },
+    shortText: { color: colors.ink2, fontSize: 14 },
     list: { padding: 16, gap: 12, flexGrow: 1 },
     item: { gap: 8 },
     plan: { alignSelf: "stretch" },
@@ -397,22 +378,15 @@ const s = themed(() =>
       paddingVertical: 8,
       gap: 4,
     },
-    // Burbujas de la marca: la operadora en lima, En Corto en superficie.
-    out: { alignSelf: "flex-end", backgroundColor: colors.accent },
-    in: {
-      alignSelf: "flex-start",
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
-    },
+    // Lo de ella va en una burbuja sobria; lo del equipo, sobre el fondo, sin
+    // caja. El lima queda para la acción y para «¡Ya cayó!».
+    out: { alignSelf: "flex-end", backgroundColor: colors.surface2 },
+    in: { alignSelf: "flex-start", paddingHorizontal: 0, maxWidth: "100%" },
     text: { color: colors.ink, fontSize: 16, lineHeight: 22 },
-    textOut: { color: colors.accentInk },
-    meta: { color: colors.ink2, fontSize: 12, alignSelf: "flex-end" },
-    metaOut: { color: colors.accentInk, opacity: 0.7 },
+    textOut: { color: colors.ink },
+    meta: { color: colors.ink3, fontSize: 12 },
+    metaOut: { alignSelf: "flex-end" },
     metaBad: { color: colors.danger },
-    planLink: { paddingVertical: 4 },
-    planLinkText: { color: colors.accentText, fontWeight: "700", fontSize: 15 },
-    typing: { color: colors.ink3, fontSize: 13, paddingVertical: 6 },
     emptyWrap: { transform: [{ scaleY: -1 }] },
     emptyBtn: { marginTop: 10, alignSelf: "flex-start" },
     error: {
