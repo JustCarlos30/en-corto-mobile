@@ -13,7 +13,7 @@ import {
 import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import { normalizePhone } from "../../lib/format";
-import { colors } from "../../theme/tokens";
+import { colors, themed } from "../../theme/tokens";
 import { Button, ErrorBox, Field, ui } from "../../ui/kit";
 import { Text } from "../../ui/Text";
 
@@ -121,19 +121,21 @@ export default function NuevoPaciente() {
   );
 }
 
-const s = StyleSheet.create({
-  consent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
-  },
-  actions: { gap: 10, marginTop: 8 },
-  done: {
-    color: colors.accent,
-    fontSize: 15,
-    fontWeight: "600",
-    marginBottom: 14,
-  },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    consent: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 10,
+      marginBottom: 12,
+    },
+    actions: { gap: 10, marginTop: 8 },
+    done: {
+      color: colors.accentText,
+      fontSize: 15,
+      fontWeight: "600",
+      marginBottom: 14,
+    },
+  }),
+);

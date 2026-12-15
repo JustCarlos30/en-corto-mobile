@@ -24,7 +24,7 @@ import {
   validateSoul,
   voiceHint,
 } from "../lib/soul";
-import { colors, radius } from "../theme/tokens";
+import { colors, radius, themed } from "../theme/tokens";
 import {
   Button,
   Card,
@@ -266,45 +266,47 @@ function Counter({ n, max }: { n: number; max: number }) {
   );
 }
 
-const s = StyleSheet.create({
-  voice: {
-    backgroundColor: colors.surface,
-    borderColor: colors.line,
-    borderWidth: 1,
-    borderRadius: radius.surface,
-    padding: 14,
-    gap: 2,
-    minHeight: 64,
-    justifyContent: "center",
-  },
-  voiceOn: { borderColor: colors.accent, borderWidth: 2, padding: 13 },
-  voiceTitleOn: { color: colors.accent },
-  tag: {
-    color: colors.accentInk,
-    backgroundColor: colors.accent,
-    alignSelf: "flex-start",
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-    overflow: "hidden",
-  },
-  fields: { marginTop: 24 },
-  area: { minHeight: 96, paddingTop: 12, textAlignVertical: "top" },
-  areaTall: { minHeight: 140 },
-  counter: {
-    color: colors.ink3,
-    fontSize: 13,
-    textAlign: "right",
-    marginTop: -8,
-    marginBottom: 16,
-  },
-  counterOver: { color: colors.danger },
-  gap: { marginTop: 16 },
-  actions: { marginTop: 20, gap: 10 },
-  status: { color: colors.ink3, fontSize: 13, textAlign: "center" },
-  statusOk: { color: colors.accent },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    voice: {
+      backgroundColor: colors.surface,
+      borderColor: colors.line,
+      borderWidth: 1,
+      borderRadius: radius.surface,
+      padding: 14,
+      gap: 2,
+      minHeight: 64,
+      justifyContent: "center",
+    },
+    voiceOn: { borderColor: colors.accent, borderWidth: 2, padding: 13 },
+    voiceTitleOn: { color: colors.accentText },
+    tag: {
+      color: colors.accentInk,
+      backgroundColor: colors.accent,
+      alignSelf: "flex-start",
+      borderRadius: radius.pill,
+      paddingHorizontal: 10,
+      paddingVertical: 2,
+      fontSize: 12,
+      fontWeight: "700",
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+      overflow: "hidden",
+    },
+    fields: { marginTop: 24 },
+    area: { minHeight: 96, paddingTop: 12, textAlignVertical: "top" },
+    areaTall: { minHeight: 140 },
+    counter: {
+      color: colors.ink3,
+      fontSize: 13,
+      textAlign: "right",
+      marginTop: -8,
+      marginBottom: 16,
+    },
+    counterOver: { color: colors.danger },
+    gap: { marginTop: 16 },
+    actions: { marginTop: 20, gap: 10 },
+    status: { color: colors.ink3, fontSize: 13, textAlign: "center" },
+    statusOk: { color: colors.accentText },
+  }),
+);

@@ -19,7 +19,7 @@ import { formatMoney, mxDay } from "../lib/format";
 import { isFresh, type PaidInfo } from "../lib/paid-moment";
 import { useAppEvents } from "../state/events";
 import { paidMoments, usePaidMoment } from "../state/paid";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { AgentAvatar } from "./AgentAvatar";
 import { Button } from "./kit";
 import { Text } from "./Text";
@@ -231,46 +231,48 @@ export function YaCayo() {
   return info ? <Moment key={info.chargeId} info={info} /> : null;
 }
 
-const s = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    paddingHorizontal: 24,
-    justifyContent: "space-between",
-  },
-  body: { flex: 1, justifyContent: "center", gap: 20 },
-  signed: { flexDirection: "row", alignItems: "center", gap: 12 },
-  by: { color: colors.ink3, fontSize: 13, marginTop: 2 },
-  kicker: {
-    color: colors.ink2,
-    fontSize: 14,
-    fontWeight: "600",
-    letterSpacing: 0.6,
-    textTransform: "uppercase",
-  },
-  title: {
-    color: colors.accent,
-    fontSize: 56,
-    fontWeight: "800",
-    letterSpacing: -1.5,
-  },
-  who: { gap: 4 },
-  alias: { color: colors.ink, fontSize: 26, fontWeight: "600" },
-  amount: {
-    color: colors.ink,
-    fontSize: 48,
-    fontWeight: "700",
-    letterSpacing: -1,
-    fontVariant: ["tabular-nums"],
-  },
-  count: {
-    borderTopColor: colors.line,
-    borderTopWidth: 1,
-    paddingTop: 16,
-    gap: 2,
-  },
-  countBig: { color: colors.ink, fontSize: 24, fontWeight: "700" },
-  countSub: { color: colors.ink2, fontSize: 16 },
-  actions: { gap: 8 },
-  more: { color: colors.ink3, fontSize: 13, textAlign: "center" },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.bg,
+      paddingHorizontal: 24,
+      justifyContent: "space-between",
+    },
+    body: { flex: 1, justifyContent: "center", gap: 20 },
+    signed: { flexDirection: "row", alignItems: "center", gap: 12 },
+    by: { color: colors.ink3, fontSize: 13, marginTop: 2 },
+    kicker: {
+      color: colors.ink2,
+      fontSize: 14,
+      fontWeight: "600",
+      letterSpacing: 0.6,
+      textTransform: "uppercase",
+    },
+    title: {
+      color: colors.accentText,
+      fontSize: 56,
+      fontWeight: "800",
+      letterSpacing: -1.5,
+    },
+    who: { gap: 4 },
+    alias: { color: colors.ink, fontSize: 26, fontWeight: "600" },
+    amount: {
+      color: colors.ink,
+      fontSize: 48,
+      fontWeight: "700",
+      letterSpacing: -1,
+      fontVariant: ["tabular-nums"],
+    },
+    count: {
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      paddingTop: 16,
+      gap: 2,
+    },
+    countBig: { color: colors.ink, fontSize: 24, fontWeight: "700" },
+    countSub: { color: colors.ink2, fontSize: 16 },
+    actions: { gap: 8 },
+    more: { color: colors.ink3, fontSize: 13, textAlign: "center" },
+  }),
+);

@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { call } from "../../api/errors";
 import { useApi } from "../../hooks/useApi";
 import { formatPhone } from "../../lib/format";
-import { colors } from "../../theme/tokens";
+import { colors, themed } from "../../theme/tokens";
 import {
   Button,
   Card,
@@ -51,7 +51,7 @@ export default function PacienteDetalle() {
         <RefreshControl
           refreshing={patient.refreshing}
           onRefresh={() => patient.reload()}
-          tintColor={colors.accent}
+          tintColor={colors.accentText}
         />
       }
     >
@@ -114,11 +114,13 @@ export default function PacienteDetalle() {
   );
 }
 
-const s = StyleSheet.create({
-  name: {
-    color: colors.ink,
-    fontSize: 28,
-    fontWeight: "700",
-    marginBottom: 14,
-  },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    name: {
+      color: colors.ink,
+      fontSize: 28,
+      fontWeight: "700",
+      marginBottom: 14,
+    },
+  }),
+);

@@ -9,7 +9,7 @@ import {
   maskedPhone,
   statusInfo,
 } from "../lib/format";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { Card, StatusChip } from "./kit";
 import { Text } from "./Text";
 
@@ -58,31 +58,33 @@ export function DemoBanner() {
   );
 }
 
-const s = StyleSheet.create({
-  card: { paddingVertical: 14 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  time: {
-    color: colors.ink2,
-    fontSize: 14,
-    fontVariant: ["tabular-nums"],
-    minWidth: 44,
-  },
-  body: { flex: 1, gap: 2 },
-  name: { color: colors.ink, fontSize: 16, fontWeight: "600" },
-  meta: { color: colors.ink3, fontSize: 13 },
-  right: { alignItems: "flex-end", gap: 6 },
-  amount: {
-    color: colors.ink,
-    fontSize: 16,
-    fontWeight: "600",
-    fontVariant: ["tabular-nums"],
-  },
-  demo: {
-    backgroundColor: colors.surface,
-    borderBottomColor: colors.line,
-    borderBottomWidth: 1,
-    paddingVertical: 6,
-    alignItems: "center",
-  },
-  demoText: { color: colors.ink2, fontSize: 12, fontWeight: "600" },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    card: { paddingVertical: 14 },
+    row: { flexDirection: "row", alignItems: "center", gap: 12 },
+    time: {
+      color: colors.ink2,
+      fontSize: 14,
+      fontVariant: ["tabular-nums"],
+      minWidth: 44,
+    },
+    body: { flex: 1, gap: 2 },
+    name: { color: colors.ink, fontSize: 16, fontWeight: "600" },
+    meta: { color: colors.ink3, fontSize: 13 },
+    right: { alignItems: "flex-end", gap: 6 },
+    amount: {
+      color: colors.ink,
+      fontSize: 16,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
+    },
+    demo: {
+      backgroundColor: colors.surface,
+      borderBottomColor: colors.line,
+      borderBottomWidth: 1,
+      paddingVertical: 6,
+      alignItems: "center",
+    },
+    demoText: { color: colors.ink2, fontSize: 12, fontWeight: "600" },
+  }),
+);

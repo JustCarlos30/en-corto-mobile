@@ -4,7 +4,7 @@
 import { router } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { AGENTS } from "../lib/agents";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { Button, Card, Title, ui } from "../ui/kit";
 import { Text } from "../ui/Text";
@@ -55,28 +55,30 @@ export default function Equipo() {
   );
 }
 
-const s = StyleSheet.create({
-  card: { gap: 10 },
-  alma: { gap: 10, marginTop: 12, alignItems: "flex-start" },
-  head: { flexDirection: "row", alignItems: "center", gap: 14 },
-  notAi: { color: colors.accent, fontSize: 13, fontWeight: "600" },
-  never: {
-    borderTopColor: colors.line,
-    borderTopWidth: 1,
-    paddingTop: 10,
-    gap: 2,
-  },
-  neverTitle: {
-    color: colors.ink3,
-    fontSize: 12,
-    fontWeight: "600",
-    letterSpacing: 0.5,
-    textTransform: "uppercase",
-  },
-  foot: {
-    color: colors.ink3,
-    fontSize: 13,
-    marginTop: 20,
-    textAlign: "center",
-  },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    card: { gap: 10 },
+    alma: { gap: 10, marginTop: 12, alignItems: "flex-start" },
+    head: { flexDirection: "row", alignItems: "center", gap: 14 },
+    notAi: { color: colors.accentText, fontSize: 13, fontWeight: "600" },
+    never: {
+      borderTopColor: colors.line,
+      borderTopWidth: 1,
+      paddingTop: 10,
+      gap: 2,
+    },
+    neverTitle: {
+      color: colors.ink3,
+      fontSize: 12,
+      fontWeight: "600",
+      letterSpacing: 0.5,
+      textTransform: "uppercase",
+    },
+    foot: {
+      color: colors.ink3,
+      fontSize: 13,
+      marginTop: 20,
+      textAlign: "center",
+    },
+  }),
+);

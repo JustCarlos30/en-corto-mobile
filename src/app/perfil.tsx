@@ -20,7 +20,7 @@ import {
   type ProfileForm,
   validateProfileForm,
 } from "../lib/profile";
-import { colors } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
 import { ProfileFields } from "../ui/ProfileFields";
 import { Text } from "../ui/Text";
@@ -151,7 +151,9 @@ export default function Perfil() {
   );
 }
 
-const s = StyleSheet.create({
-  warn: { color: colors.ink, fontSize: 14, lineHeight: 20, marginBottom: 12 },
-  actions: { gap: 10, marginTop: 8 },
-});
+const s = themed(() =>
+  StyleSheet.create({
+    warn: { color: colors.ink, fontSize: 14, lineHeight: 20, marginBottom: 12 },
+    actions: { gap: 10, marginTop: 8 },
+  }),
+);
