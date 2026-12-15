@@ -3,7 +3,7 @@
 // su agente, lib/agents.ts) y si el banco acaba de confirmar un pago. Nada se
 // inventa: sin nada de eso se ve En Corto, en espera.
 import type { Plan } from "../api/types";
-import { type AgentId, agentForStep } from "./agents";
+import { type AgentId, agentById, agentForStep } from "./agents";
 import { TEAM_ORDER } from "./team";
 
 export type ActiveReason = "escribiendo" | "propone" | "cobro" | "listo";
@@ -67,21 +67,24 @@ const plural = (n: number, one: string, many: string) =>
 // Lo por aprobar todavía no pasó: se dice en propuesta, nunca en pasado.
 const PROPOSES: Record<AgentId, (n: number) => string> = {
   "en-corto": (n) =>
-    `Propone ${plural(n, "cobro o mensaje", "cobros o mensajes")}`,
-  agenda: (n) => `Propone ${plural(n, "cambio", "cambios")} en tu agenda`,
-  recordatorio: (n) => `Propone ${plural(n, "recordatorio", "recordatorios")}`,
-  memoria: (n) => `Propone guardar ${plural(n, "dato", "datos")}`,
-  quien: (n) => `Propone registrar ${plural(n, "persona", "personas")}`,
-  banco: (n) => `Propone ${plural(n, "cosa", "cosas")}`,
+    `En Corto propone ${plural(n, "cobro o mensaje", "cobros o mensajes")}`,
+  agenda: (n) =>
+    `La Agenda propone ${plural(n, "cambio", "cambios")} en tu agenda`,
+  recordatorio: (n) =>
+    `El Recordatorio propone ${plural(n, "recordatorio", "recordatorios")}`,
+  memoria: (n) => `Memoria propone guardar ${plural(n, "dato", "datos")}`,
+  quien: (n) =>
+    `Quién es quién propone registrar ${plural(n, "persona", "personas")}`,
+  banco: (n) => `El Banco propone ${plural(n, "cosa", "cosas")}`,
 };
 
 /** La línea, en su voz, debajo del agente al centro. */
 export function agentVoice(a: ActiveAgent): string {
   switch (a.reason) {
     case "escribiendo":
-      return "Escribiendo…";
+      return `${agentById(a.id).name} está escribiendo…`;
     case "cobro":
-      return "¡Ya cayó! Confirmó un pago";
+      return "El Banco confirmó un pago: ¡Ya cayó!";
     case "propone":
       return PROPOSES[a.id](a.pending);
     default:

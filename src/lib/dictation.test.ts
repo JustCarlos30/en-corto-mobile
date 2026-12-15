@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dictationProblem, withDictation } from "./dictation";
+import { dictationProblem, shouldAutoSend, withDictation } from "./dictation";
 
 describe("dictado", () => {
   it("pega lo que oye a lo que ya había escrito", () => {
@@ -18,5 +18,11 @@ describe("dictado", () => {
     expect(dictationProblem("not-allowed")).toMatch(/permiso/);
     expect(dictationProblem("language-not-supported")).toMatch(/español/);
     expect(dictationProblem("otra-cosa")).toMatch(/escribe/);
+  });
+
+  it("se manda solo al dejar de hablar, no si lo paró a mano ni si no se oyó nada", () => {
+    expect(shouldAutoSend("Cobra mis citas de hoy", false)).toBe(true);
+    expect(shouldAutoSend("Cobra mis citas de hoy", true)).toBe(false);
+    expect(shouldAutoSend("  ", false)).toBe(false);
   });
 });
