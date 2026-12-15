@@ -84,6 +84,10 @@ function Routes() {
             options={{ headerShown: true, title: "Avisos" }}
           />
           <Stack.Screen
+            name="alma"
+            options={{ headerShown: true, title: "El alma de tu equipo" }}
+          />
+          <Stack.Screen
             name="equipo"
             options={{ headerShown: true, title: "Tu equipo" }}
           />

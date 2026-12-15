@@ -6,6 +6,7 @@ import createClient from "openapi-fetch";
 import { API_BASE, API_MOCK } from "./config";
 import { createMockServer } from "./mock/server";
 import { createSession } from "./session";
+import type { SoulPaths } from "./soul";
 import type { SseFetch } from "./sse";
 import { createRefreshStorage } from "./storage";
 import type { paths } from "./types";
@@ -20,7 +21,7 @@ export const session = createSession({
   storage: createRefreshStorage(),
 });
 
-export const api = createClient<paths>({
+export const api = createClient<paths & SoulPaths>({
   baseUrl: API_BASE,
   fetch: session.authFetch,
 });

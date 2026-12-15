@@ -18,6 +18,8 @@ import {
   mxDay,
 } from "../../lib/format";
 import { pushEnabled } from "../../lib/notifications";
+import { previewMessage, validateSoul } from "../../lib/soul";
+import { SOUL_DEFAULTS, SOUL_LIMITS, type Soul } from "../soul";
 import type { SseFetch, SseResponse, StreamReader } from "../sse";
 import type {
   AppEvent,
@@ -235,6 +237,16 @@ export function createMockServer(opts: MockOptions) {
   const iso = () => new Date(now()).toISOString();
 
   const db = seed(now());
+  // El alma del equipo (GET/PUT /soul). Mariana ya la tiene; una cuenta nueva
+  // empieza con los valores por omisión y `updatedAt: null`.
+  let soul: Soul = {
+    voice: "cercana",
+    treatment: "tu",
+    introduction:
+      "Soy Mariana, nutrióloga de Nutrición Lozano. Aquí te acompaño con tu plan.",
+    rules: "No agendo domingos\nPido anticipo de $200",
+    updatedAt: new Date(now() - 9 * 86_400_000).toISOString(),
+  };
   const accounts = new Map<string, Account>();
   const sessions = new Map<string, MockSession>();
   const access = new Map<string, { sessionId: string; expiresAt: number }>();
@@ -899,6 +911,16 @@ export function createMockServer(opts: MockOptions) {
       };
     }
 
+    // «Redacta un mensaje para Ana»: un borrador con la voz y el trato del alma.
+    // Solo se muestra; no se envía nada hasta que ella lo apruebe.
+    if (/\bredacta|\bborrador\b|como (le|les) (escribo|hablo)/.test(t)) {
+      const who = whoIs(t).one;
+      const name = who ? who.alias.split(" ")[0] : "tu paciente";
+      return {
+        text: `Así le escribiría a ${name}, con tu voz ${soul.voice} y trato de ${soul.treatment === "tu" ? "tú" : "usted"}: «${previewMessage(soul.voice, soul.treatment).replace("Ana", name as string)}» Es un borrador: no se envía nada sin tu «sí».`,
+      };
+    }
+
     if (/reagend|\bmueve\b|\bmover\b|cambia.*cita/.test(t)) {
       const w = whoIs(t);
       if (w.many) return askWhich(w.many, text);
@@ -1257,6 +1279,7 @@ export function createMockServer(opts: MockOptions) {
     // Solo el acceso de demostración trae el consultorio de ejemplo.
     for (const list of [db.patients, db.charges, db.plans, db.chat, db.memory])
       list.length = 0;
+    soul = { ...SOUL_DEFAULTS, updatedAt: null };
     inbound.clear();
     scenarioArmed = false;
     a.bank = { status: "por-registrar", updatedAt: iso(), run: 0 };
@@ -1727,6 +1750,38 @@ export function createMockServer(opts: MockOptions) {
       .filter((c) => mxDay(new Date(c.appointmentAt)) === query.day)
       .sort((a, b) => a.appointmentAt.localeCompare(b.appointmentAt));
     return ok({ day: query.day as string, items });
+  });
+
+  route("GET", "/soul", "operator", () => ok({ ...soul }));
+
+  route("PUT", "/soul", "operator", ({ body }) => {
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (!["cercana", "formal", "directa"].includes(b.voice as string))
+      return err(
+        400,
+        "bad_request",
+        "La voz debe ser cercana, formal o directa.",
+      );
+    if (b.treatment !== "tu" && b.treatment !== "usted")
+      return err(400, "bad_request", "El trato debe ser tu o usted.");
+    if (typeof b.introduction !== "string" || typeof b.rules !== "string")
+      return err(400, "bad_request", "Faltan la presentación y las reglas.");
+    const v = validateSoul({
+      voice: b.voice as Soul["voice"],
+      treatment: b.treatment,
+      introduction: b.introduction,
+      rules: b.rules,
+    });
+    if (!v.ok)
+      return err(
+        400,
+        "bad_request",
+        v.errors.introduction ??
+          v.errors.rules ??
+          `Revisa la presentación (${SOUL_LIMITS.introduction}) y las reglas (${SOUL_LIMITS.rules}).`,
+      );
+    soul = { ...v.value, updatedAt: iso() };
+    return ok({ ...soul });
   });
 
   route("GET", "/memory", "operator", () =>
