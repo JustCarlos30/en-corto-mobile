@@ -5,7 +5,6 @@ import {
   Pressable,
   RefreshControl,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { api } from "../../api/client";
@@ -19,6 +18,7 @@ import { useAppEvents, useEventsStatus } from "../../state/events";
 import { colors, radius } from "../../theme/tokens";
 import { Button, Card, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
 import { ChargeRow } from "../../ui/rows";
+import { Text } from "../../ui/Text";
 
 const PLAN_AND_CHARGE_EVENTS = [
   "charge.updated",
@@ -211,8 +211,28 @@ export default function Hoy() {
               title={
                 isToday ? "Todavía no hay citas hoy." : "No hay citas este día."
               }
-              text="Cuando el banco confirme un pago lo verás aquí con su «¡Ya cayó!»."
-            />
+              text="Crea una cita y cóbrala desde aquí. Cuando el banco confirme el pago lo verás con su «¡Ya cayó!»."
+            >
+              <Button
+                label="Crea tu primera cita"
+                onPress={() =>
+                  router.push({
+                    pathname: "/accion",
+                    params: { kind: "cobrar", day },
+                  })
+                }
+              />
+              <Button
+                label="Agrega un paciente"
+                kind="secondary"
+                onPress={() => router.push("/paciente/nuevo")}
+              />
+              <Button
+                label="Cuenta bancaria y calendario"
+                kind="ghost"
+                onPress={() => router.push("/ajustes")}
+              />
+            </Empty>
           )
         }
         contentContainerStyle={ui.pad}

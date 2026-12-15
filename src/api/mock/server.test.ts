@@ -91,7 +91,7 @@ describe("API simulada", () => {
     expect(items).toHaveLength(12);
     expect(items.every((c) => c.amountMinor === 55_000)).toBe(true);
     const pending = items.filter((c) => c.status !== "verified");
-    expect(pending.map((c) => c.patient.alias)).toEqual(["Luis Hernández"]);
+    expect(pending.map((c) => c.patient.alias)).toEqual(["Luis Peña"]);
   });
 });
 
@@ -134,7 +134,7 @@ describe("API simulada: push y eventos del contrato final", () => {
 
     await req("/chat/messages", {
       method: "POST",
-      body: { text: "Recuérdale a Luis" },
+      body: { text: "Recuérdale a Luis Peña" },
     });
     await tick();
     const plan = pushes.find((p) => p.data.type === "plan.created");
@@ -184,7 +184,7 @@ describe("API simulada: push y eventos del contrato final", () => {
     const first = (await (
       await req("/plans", {
         method: "POST",
-        body: { steps: [`Recordar c-hoy-6 | ${soon()}`] },
+        body: { steps: [`Recordar c-hoy-7 | ${soon()}`] },
       })
     ).json()) as { id: string };
     // Un plan nuevo reemplaza al anterior: vence.
@@ -252,7 +252,7 @@ describe("API simulada: push y eventos del contrato final", () => {
     const plan = (await (
       await req("/plans", {
         method: "POST",
-        body: { steps: [`Recordar c-hoy-6 | ${soon()}`] },
+        body: { steps: [`Recordar c-hoy-7 | ${soon()}`] },
       })
     ).json()) as { id: string };
     const r = (await (
@@ -361,9 +361,9 @@ describe("API simulada: acciones rápidas por POST /plans", () => {
     const req = await signIn(fresh());
     for (const step of [
       "Cobrar Ana López | cero | mañana | Consulta",
-      "Recordar c-hoy-6 | 2020-01-01T10:00:00-06:00",
+      "Recordar c-hoy-7 | 2020-01-01T10:00:00-06:00",
       "Recordar nope | 2099-01-01T10:00:00-06:00",
-      "Asistencia c-hoy-6 | tal vez",
+      "Asistencia c-hoy-7 | tal vez",
       "haz algo",
     ]) {
       const res = await req("/plans", {
@@ -376,7 +376,7 @@ describe("API simulada: acciones rápidas por POST /plans", () => {
     }
   });
 
-  it("Recordar a Luis: al aprobar, el banco confirma y llega payment.verified", async () => {
+  it("Recordar a Luis programado: queda «Programado» y todavía no escribe ni cobra", async () => {
     const server = fresh();
     const req = await signIn(server);
     const events: { type: string; data: unknown }[] = [];
@@ -384,16 +384,39 @@ describe("API simulada: acciones rápidas por POST /plans", () => {
     const plan = await json<PlanOut>(
       await req("/plans", {
         method: "POST",
-        body: { steps: [`Recordar c-hoy-6 | ${soon()}`] },
+        body: { steps: [`Recordar c-hoy-7 | ${soon()}`] },
       }),
     );
-    expect(plan.steps[0]?.summary).toContain("Luis Hernández");
+    expect(plan.steps[0]?.summary).toContain("Luis Peña");
+    const done = await approve(req, plan.id);
+    expect(JSON.stringify(done)).toMatch(/Programado para \d\d:\d\d/);
+    expect(JSON.stringify(done)).not.toMatch(/Le escribí/);
+    await tick(20);
+    expect(events.some((e) => e.type === "payment.verified")).toBe(false);
+  });
+
+  it("Recordarle por chat a Luis Peña: al aprobar, el banco confirma y llega payment.verified", async () => {
+    const server = fresh();
+    const req = await signIn(server);
+    const events: { type: string; data: unknown }[] = [];
+    server.onEvent((e) => events.push(e));
+    await req("/chat/messages", {
+      method: "POST",
+      body: { text: "Recuérdale a Luis Peña" },
+    });
+    await tick(20);
+    const plans = await json<{ items: PlanOut[] }>(
+      await req("/plans?status=pending"),
+    );
+    const plan = plans.items.find(
+      (p) => p.steps[0]?.kind === "remind",
+    ) as PlanOut;
     await approve(req, plan.id);
     await tick(20);
     expect(events).toContainEqual(
       expect.objectContaining({
         type: "payment.verified",
-        data: expect.objectContaining({ alias: "Luis Hernández" }),
+        data: expect.objectContaining({ alias: "Luis Peña" }),
       }),
     );
   });
@@ -417,7 +440,7 @@ describe("API simulada: acciones rápidas por POST /plans", () => {
     await req("/chat/messages", {
       method: "POST",
       body: {
-        text: "Reagenda la cita de Luis Hernández (hoy 13:00) para mañana a las 11:00",
+        text: "Reagenda la cita de Luis Peña (hoy 13:00) para mañana a las 11:00",
       },
     });
     await tick(20);
@@ -430,7 +453,7 @@ describe("API simulada: acciones rápidas por POST /plans", () => {
     expect(plan.steps[0]?.kind).toBe("move");
     await approve(req, plan.id);
     const c = await json<{ appointmentAt: string }>(
-      await req("/charges/c-hoy-6"),
+      await req("/charges/c-hoy-7"),
     );
     const tomorrow = new Date(Date.now() + 18 * 3_600_000)
       .toISOString()
@@ -444,7 +467,7 @@ describe("API simulada: acciones rápidas por POST /plans", () => {
     const req = await signIn(fresh());
     await req("/chat/messages", {
       method: "POST",
-      body: { text: "Reagenda la cita de Luis Hernández (hoy 13:00) para " },
+      body: { text: "Reagenda la cita de Luis Peña (hoy 13:00) para " },
     });
     await tick(20);
     const chat = await json<{

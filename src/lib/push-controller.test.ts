@@ -121,6 +121,18 @@ describe("con la app abierta", () => {
     expect(push.getBanner()).toBeNull();
   });
 
+  it("decidir el plan quita su banner «por aprobar», no el de otro plan", () => {
+    const { push } = setup();
+    push.setReady(true);
+    push.handleForeground(
+      notification("n4", { type: "plan.created", planId: "plan-1" }),
+    );
+    push.dismissPlan("plan-2");
+    expect(push.getBanner()).not.toBeNull();
+    push.dismissPlan("plan-1");
+    expect(push.getBanner()).toBeNull();
+  });
+
   it("sin sesión de operadora no muestra banner", () => {
     const { push } = setup();
     expect(

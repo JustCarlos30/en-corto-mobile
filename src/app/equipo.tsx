@@ -1,16 +1,17 @@
 // «Tu equipo»: los agentes de la landing y qué hace cada uno. En el backend es
 // un solo asistente con herramientas y pasos de plan distintos; los nombres
 // sirven para saber quién propone cada cosa. Nada de aquí es actividad en vivo.
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { AGENTS } from "../lib/agents";
 import { colors } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { Card, Title, ui } from "../ui/kit";
+import { Text } from "../ui/Text";
 
 export default function Equipo() {
   return (
     <ScrollView style={ui.page} contentContainerStyle={ui.pad}>
-      <Title sub="En Corto es un solo asistente. Estos nombres te dicen quién propone cada paso de un plan.">
+      <Title sub="En Corto es un solo asistente. Estos nombres te dicen quién propone cada cosa que aprobarás.">
         Tu equipo
       </Title>
       <View style={ui.gapM}>

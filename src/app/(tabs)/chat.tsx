@@ -8,7 +8,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
@@ -21,6 +20,7 @@ import { colors, radius } from "../../theme/tokens";
 import { AgentAvatar, AgentTag } from "../../ui/AgentAvatar";
 import { Button, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
 import { InlinePlan } from "../../ui/PlanCard";
+import { Text } from "../../ui/Text";
 
 /** Junta páginas sin repetir, más reciente primero. */
 function merge(a: ChatMessage[], b: ChatMessage[]): ChatMessage[] {
@@ -36,7 +36,6 @@ function Bubble({ m }: { m: ChatMessage }) {
   const mine = m.role === "operadora";
   const meta = [
     formatDateTime(m.at),
-    m.channel === "whatsapp" ? "WhatsApp" : null,
     m.status === "queued"
       ? "Enviando…"
       : m.status === "failed"
@@ -52,8 +51,8 @@ function Bubble({ m }: { m: ChatMessage }) {
         accessible
         accessibilityLabel={`${mine ? "Tú" : "En Corto"}: ${m.text}. ${meta}`}
       >
-        {mine ? null : <AgentTag id="en-corto" background={colors.waIn} />}
-        <Text style={s.text}>{m.text}</Text>
+        {mine ? null : <AgentTag id="en-corto" background={colors.surface} />}
+        <Text style={[s.text, mine && s.textOut]}>{m.text}</Text>
         {m.planId ? (
           <Pressable
             onPress={() =>
@@ -69,7 +68,15 @@ function Bubble({ m }: { m: ChatMessage }) {
             <Text style={s.planLinkText}>Ver plan →</Text>
           </Pressable>
         ) : null}
-        <Text style={[s.meta, m.status === "failed" && s.metaBad]}>{meta}</Text>
+        <Text
+          style={[
+            s.meta,
+            mine && s.metaOut,
+            m.status === "failed" && s.metaBad,
+          ]}
+        >
+          {meta}
+        </Text>
       </View>
       {m.planId ? (
         <View style={s.plan}>
@@ -225,7 +232,7 @@ export default function Chat() {
             <View style={s.emptyWrap}>
               <Empty
                 title="Escríbele a En Corto."
-                text="Prueba «¿Cómo vamos hoy?» o «Recuérdale a Luis»."
+                text="Prueba «Cobra mis citas de hoy» o «Recuerda que el anticipo siempre es de $200»."
               />
             </View>
           }
@@ -285,10 +292,18 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     gap: 4,
   },
-  out: { alignSelf: "flex-end", backgroundColor: colors.waOut },
-  in: { alignSelf: "flex-start", backgroundColor: colors.waIn },
-  text: { color: colors.waInk, fontSize: 16, lineHeight: 22 },
-  meta: { color: colors.ink2, fontSize: 11, alignSelf: "flex-end" },
+  // Burbujas de la marca: la operadora en lima, En Corto en superficie.
+  out: { alignSelf: "flex-end", backgroundColor: colors.accent },
+  in: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  text: { color: colors.ink, fontSize: 16, lineHeight: 22 },
+  textOut: { color: colors.accentInk },
+  meta: { color: colors.ink2, fontSize: 12, alignSelf: "flex-end" },
+  metaOut: { color: colors.accentInk, opacity: 0.7 },
   metaBad: { color: colors.danger },
   planLink: { paddingVertical: 4 },
   planLinkText: { color: colors.accent, fontWeight: "700", fontSize: 15 },
@@ -309,6 +324,7 @@ const s = StyleSheet.create({
     alignItems: "flex-end",
   },
   input: {
+    fontFamily: "HankenGrotesk_400Regular",
     flex: 1,
     minHeight: 44,
     maxHeight: 120,

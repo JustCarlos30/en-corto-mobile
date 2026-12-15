@@ -5,13 +5,7 @@
 // cambio de cita por aprobar y los cobros que quedaron sin saber si llegaron.
 import { router, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { call } from "../api/errors";
 import type { Charge } from "../api/types";
@@ -38,6 +32,7 @@ import {
   Title,
   ui,
 } from "../ui/kit";
+import { Text } from "../ui/Text";
 
 function openAlert(a: AlertItem) {
   if (a.planId)

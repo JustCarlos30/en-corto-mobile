@@ -29,8 +29,8 @@ function charge(over: Partial<Charge> = {}): Charge {
     id: "c1",
     patient: {
       id: "665f1c2a9b3e4d0000000006",
-      alias: "Luis Hernández",
-      phoneLast4: "0106",
+      alias: "Luis Peña",
+      phoneLast4: "0007",
     },
     amountMinor: 55_000,
     concept: "Consulta",

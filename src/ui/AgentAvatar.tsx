@@ -5,9 +5,10 @@
 // curvas (campana, comprobante, etiqueta) quedan aproximadas; el color plano,
 // la proporción y la cara son los mismos.
 import { type ReactNode, useMemo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { type AgentId, agentById } from "../lib/agents";
 import { colors } from "../theme/tokens";
+import { Text } from "./Text";
 
 const INK = "#11140a";
 

@@ -533,7 +533,7 @@ export function createMockServer(opts: MockOptions) {
       "En Corto",
       asked
         ? `${asked.patient.alias} quiere cambiar su cita`
-        : "Tienes un plan por aprobar",
+        : "Tu equipo propone algo por aprobar",
     );
     return plan;
   }
@@ -547,8 +547,12 @@ export function createMockServer(opts: MockOptions) {
     if (step.kind === "remind") {
       // Con id de cobro (formulario de la app) o el de Luis del plan de la demo.
       const c =
-        target ??
-        (/Luis Hernández/.test(step.summary) ? pendingLuis() : undefined);
+        target ?? (/Luis Peña/.test(step.summary) ? pendingLuis() : undefined);
+      if (m?.at && Date.parse(m.at) > now() + 60_000) {
+        // Programado: todavía no se le escribe a nadie.
+        step.result = `Programado para ${formatTime(m.at)}.`;
+        return;
+      }
       step.result = `Le escribí a ${c?.patient.alias ?? "tu paciente"}.`;
       if (c && c.patient.id === LUIS_PENDIENTE && c.status === "pending") {
         // El paciente simulado elige cómo pagar y el banco confirma.
@@ -645,8 +649,58 @@ export function createMockServer(opts: MockOptions) {
       later(8000, () => bankConfirms(c));
       return;
     }
+    if (step.kind === "charge" && target) {
+      if (target.status !== "draft") {
+        step.state = "failed";
+        step.result = `⚠️ No mandé el cobro: ${target.patient.alias} ya tiene uno.`;
+        return;
+      }
+      target.status = "pending";
+      target.approvedAt = iso();
+      target.expiresAt = new Date(now() + 86_400_000).toISOString();
+      publish("charge.updated", { chargeId: target.id, status: "pending" });
+      step.result = `Cobro de ${formatMoney(target.amountMinor)} mandado a ${target.patient.alias}. Esperando al banco.`;
+      later(2000, () => patientAlert(target.id, "payment_sent"));
+      later(8000 + (chargeSeq++ % 4) * 1500, () => bankConfirms(target));
+      return;
+    }
+    if (step.kind === "event" && m?.patientId && m.at) {
+      const patient = db.patients.find((x) => x.id === m.patientId) as Patient;
+      const c: Charge = {
+        id: `c-${++ids}`,
+        patient: {
+          id: patient.id,
+          alias: patient.alias,
+          phoneLast4: patient.phone.slice(-4),
+        },
+        amountMinor: PRICE,
+        totalMinor: PRICE,
+        concept: "Consulta",
+        appointmentAt: m.at,
+        status: "draft",
+        attendance: "scheduled",
+        payMethod: "push",
+        createdAt: iso(),
+      };
+      db.charges.push(c);
+      publish("charge.updated", { chargeId: c.id, status: "draft" });
+      step.result = `Cita creada para el ${formatDateTime(m.at)}. Aún no se le cobra.`;
+      return;
+    }
+    if (step.kind === "remember" && m?.text) {
+      db.memory.unshift({
+        id: `f${++ids}`,
+        subject: m.concept ?? "Consultorio",
+        fact: m.text,
+        approvedAt: iso(),
+      });
+      step.result = "Guardado en lo que recuerdo.";
+      return;
+    }
     step.result = "Hecho.";
   }
+
+  let chargeSeq = 0;
 
   function todaySummary(): string {
     const today = mxDay(new Date(now()));
@@ -728,36 +782,236 @@ export function createMockServer(opts: MockOptions) {
     };
   }
 
+  // ---- asistente de la demo ----------------------------------------------
+  // Entiende los guiones de la landing: cobrar las citas de hoy, recordar un
+  // dato, recordarle solo a quien falta, crear una cita y reagendar. Si un
+  // nombre es ambiguo (dos Luis) pregunta cuál en vez de adivinar.
+
+  let ask: { text: string } | null = null;
+
+  const STOP = new Set(["de", "la", "el", "los", "las", "del", "por", "para"]);
+
+  /** Quién es quién: un paciente, varios (hay que preguntar) o ninguno. */
+  function whoIs(t: string): {
+    one?: Patient;
+    many?: Patient[];
+  } {
+    const full = db.patients.filter((p) => t.includes(fold(p.alias)));
+    if (full.length === 1) return { one: full[0] as Patient };
+    const last4 = /\b(\d{4})\b/.exec(t)?.[1];
+    let hits = db.patients.filter((p) =>
+      fold(p.alias)
+        .split(" ")
+        .some(
+          (w) =>
+            w.length > 2 && !STOP.has(w) && new RegExp(`\\b${w}\\b`).test(t),
+        ),
+    );
+    if (last4) hits = hits.filter((p) => p.phone.endsWith(last4));
+    if (hits.length === 1) return { one: hits[0] as Patient };
+    if (hits.length > 1) return { many: hits };
+    return {};
+  }
+
+  const todays = () => {
+    const today = mxDay(new Date(now()));
+    return db.charges
+      .filter(
+        (c) =>
+          mxDay(new Date(c.appointmentAt)) === today &&
+          c.status !== "cancelled",
+      )
+      .sort((x, y) => x.appointmentAt.localeCompare(y.appointmentAt));
+  };
+
+  const askWhich = (many: Patient[], text: string) => {
+    ask = { text };
+    const first = (many[0] as Patient).alias.split(" ")[0];
+    const list = many
+      .map((p) => `${p.alias} (•••• ${p.phone.slice(-4)})`)
+      .join(" y ");
+    return {
+      text: `¿Cuál ${first}? Tienes ${many.length === 2 ? "dos" : many.length}: ${list}. Dime el nombre completo.`,
+    };
+  };
+
+  function parseWhen(t: string): { day: string; hhmm: string } | string {
+    const dayWord = /pasado manana/.test(t)
+      ? 2
+      : /manana/.test(t)
+        ? 1
+        : /\bhoy\b/.test(t)
+          ? 0
+          : null;
+    if (dayWord === null) return "¿Para qué día? Dime «hoy» o «mañana».";
+    const clock = /(?:a las|a la)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/.exec(t);
+    if (!clock) return "¿A qué hora? Por ejemplo «a las 5 pm».";
+    let h = Number(clock[1]);
+    if (clock[3] === "pm" && h < 12) h += 12;
+    if (clock[3] === "am" && h === 12) h = 0;
+    if (h > 23) return "Esa hora no existe. Dime una de 0 a 23.";
+    return {
+      day: mxDay(new Date(now()), dayWord),
+      hhmm: `${String(h).padStart(2, "0")}:${clock[2] ?? "00"}`,
+    };
+  }
+
   function assistantReply(text: string): { text: string; planId?: string } {
     const t = fold(text);
-    if (/reagend|\bmueve\b|\bmover\b|cambia.*cita/.test(t)) {
-      const r = rescheduleReply(text);
-      if (r) return r;
+
+    // Respuesta a «¿cuál Luis?»: se retoma la petición original.
+    if (ask) {
+      const w = whoIs(t);
+      if (w.one && !/recuerd|cobra|agenda|reagend/.test(t)) {
+        const original = ask.text;
+        ask = null;
+        return assistantReply(`${original} ${w.one.alias}`);
+      }
+      ask = null;
     }
-    const luis = pendingLuis();
-    if (/recuerd|luis|falta/.test(t) && luis) {
+
+    // «Recuerda que el anticipo siempre es de $200»: una nota, no un recordatorio.
+    const nota = /\b(?:recuerda|acuerdate|anota|apunta)\s+que\s+(.+)$/.exec(t);
+    if (nota) {
+      const raw = /\bque\s+(.+)$/i.exec(
+        text.replace(/^.*?(recuerda|acuérdate|acuerdate|anota|apunta)/i, "$1"),
+      );
+      const fact = (raw?.[1] ?? nota[1] ?? "").trim().replace(/[.!]+$/, "");
+      const w = whoIs(t);
+      const subject = w.one?.alias ?? "Consultorio";
       const plan = proposePlan(
         [
           {
             n: 1,
-            kind: "remind",
-            summary: `Recordarle a Luis Hernández (•••• ${luis.patient.phoneLast4}) su cobro de ${formatMoney(luis.amountMinor)} de hoy`,
+            kind: "remember",
+            summary: `Guardar: «${fact.charAt(0).toUpperCase()}${fact.slice(1)}»`,
+            meta: {
+              text: `${fact.charAt(0).toUpperCase()}${fact.slice(1)}.`,
+              concept: subject,
+            },
           },
         ],
         "assistant",
       );
       return {
-        text: "Falta Luis Hernández. Te dejé el plan en Planes: recordarle su pago. No le escribo hasta que lo apruebes.",
+        text: "Esto es lo que voy a guardar. No lo recuerdo hasta que lo apruebes.",
+        planId: plan.id,
+      };
+    }
+
+    if (/reagend|\bmueve\b|\bmover\b|cambia.*cita/.test(t)) {
+      const w = whoIs(t);
+      if (w.many) return askWhich(w.many, text);
+      const r = rescheduleReply(text);
+      if (r) return r;
+    }
+
+    // «Agenda a Ana López mañana a las 5 pm»: crea la cita, sin cobrarla.
+    if (
+      /\b(agenda|agendame|crea|programa)\b.*\bcita\b|\bagenda(?:le)?\s+a\b/.test(
+        t,
+      )
+    ) {
+      const w = whoIs(t);
+      if (w.many) return askWhich(w.many, text);
+      if (!w.one)
+        return { text: "¿Para quién es la cita? Dime el nombre del paciente." };
+      const when = parseWhen(t);
+      if (typeof when === "string") {
+        ask = { text };
+        return { text: when };
+      }
+      const at = new Date(`${when.day}T${when.hhmm}:00-06:00`).toISOString();
+      const plan = proposePlan(
+        [
+          {
+            n: 1,
+            kind: "event",
+            summary: `Crear la cita de ${w.one.alias} · ${formatDateTime(at)}`,
+            meta: { patientId: w.one.id, at },
+          },
+        ],
+        "assistant",
+      );
+      return {
+        text: `Te dejé la cita de ${w.one.alias} por aprobar. No se cobra hasta que me lo pidas.`,
+        planId: plan.id,
+      };
+    }
+
+    // «Cobra mis citas de hoy»: solo las que aún no tienen cobro. Nunca a quien ya pagó.
+    if (/\bcobra\b|\bcobrales?\b|manda.*cobros?/.test(t)) {
+      const list = todays();
+      const drafts = list.filter((c) => c.status === "draft");
+      if (drafts.length === 0) {
+        const paid = list.filter((c) => c.status === "verified");
+        const waiting = list.filter((c) => c.status === "pending");
+        if (list.length === 0)
+          return { text: "Hoy no tienes citas. Dime «agenda a …» y la creo." };
+        return {
+          text: `Hoy tienes ${list.length} citas y ${paid.length} ya pagaron. ${
+            waiting.length
+              ? `Falta ${waiting.map((c) => c.patient.alias).join(" y ")}: su cobro ya está mandado. ¿Le recuerdo?`
+              : "No hay nada por cobrar."
+          }`,
+        };
+      }
+      const plan = proposePlan(
+        drafts.slice(0, 20).map((c, i) => ({
+          n: i + 1,
+          kind: "charge" as const,
+          summary: `Mandar el cobro CoDi de ${formatMoney(c.amountMinor)} a ${c.patient.alias} (cita de las ${formatTime(c.appointmentAt)})`,
+          meta: { chargeId: c.id },
+        })),
+        "assistant",
+      );
+      const total = drafts.reduce((n, c) => n + c.amountMinor, 0);
+      return {
+        text: `Hoy tienes ${list.length} citas: ${drafts.length} ${drafts.length === 1 ? "cobro" : "cobros"} CoDi, ${formatMoney(total)} en total. ¿Los mando?`,
+        planId: plan.id,
+      };
+    }
+
+    // «Recuérdale a Luis» / «recuérdales a quien falta»: solo a quien no ha pagado.
+    if (/recuerdal|recuerd.*(falta|debe|pend)|\bfalta\b/.test(t)) {
+      const w = whoIs(t);
+      if (w.many) return askWhich(w.many, text);
+      const unpaid = todays().filter((c) => c.status === "pending");
+      let targets = unpaid;
+      if (w.one) {
+        const who = w.one;
+        const own = todays().filter((c) => c.patient.id === who.id);
+        targets = own.filter((c) => c.status === "pending");
+        if (targets.length === 0)
+          return {
+            text: own.length
+              ? `${who.alias} ya pagó. No le escribo.`
+              : `${who.alias} no tiene cita hoy.`,
+          };
+      }
+      if (targets.length === 0)
+        return { text: "Todos pagaron hoy. No hay a quién recordarle." };
+      const plan = proposePlan(
+        targets.map((c, i) => ({
+          n: i + 1,
+          kind: "remind" as const,
+          summary: `Recordarle a ${c.patient.alias} (•••• ${c.patient.phoneLast4}) su cobro de ${formatMoney(c.amountMinor)} de hoy`,
+          meta: { chargeId: c.id },
+        })),
+        "assistant",
+      );
+      return {
+        text: `Falta ${targets.map((c) => c.patient.alias).join(" y ")}. Le escribo solo a quien no ha pagado, hasta que lo apruebes.`,
         planId: plan.id,
       };
     }
     if (/hoy|van|cuant|como vamos/.test(t)) return { text: todaySummary() };
     if (/hola|buen/.test(t))
       return {
-        text: "¡Hola! ¿Qué hacemos? Puedo decirte cómo vas hoy o recordarle a quien falte.",
+        text: "¡Hola! ¿Qué hacemos? Puedo cobrar tus citas de hoy, recordarle a quien falte, agendar o guardar un dato.",
       };
     return {
-      text: "En la demo entiendo poco. Prueba «¿Cómo vamos hoy?» o «Recuérdale a Luis».",
+      text: "En la demo entiendo poco. Prueba «Cobra mis citas de hoy», «Recuérdale a Luis», «Recuerda que el anticipo siempre es de $200» o «Agenda a Ana López mañana a las 5 pm».",
     };
   }
 
@@ -999,6 +1253,12 @@ export function createMockServer(opts: MockOptions) {
     if (!a.draft) return err(409, "conflict", "Primero llena tus datos.");
     a.profile = { ...a.draft };
     a.active = true;
+    // Una cuenta nueva empieza vacía: sin pacientes, cobros, planes ni memoria.
+    // Solo el acceso de demostración trae el consultorio de ejemplo.
+    for (const list of [db.patients, db.charges, db.plans, db.chat, db.memory])
+      list.length = 0;
+    inbound.clear();
+    scenarioArmed = false;
     a.bank = { status: "por-registrar", updatedAt: iso(), run: 0 };
     for (const x of sessions.values())
       if (x.phone === s.phone && x.scope === "signup") x.scope = "operator";
@@ -1246,7 +1506,7 @@ export function createMockServer(opts: MockOptions) {
       return err(
         422,
         "unprocessable",
-        `No pude preparar ningún cobro: ${missing.map((m) => `${m.query}, ${m.reason}`).join(" ")}`,
+        `No pude preparar ningún cobro. ${missing.map((m) => `${m.query}: ${m.reason}`).join(" ")}`,
       );
     return ok(proposePlan(parsed, "app", missing), 201);
   });
@@ -1716,7 +1976,7 @@ export function createMockServer(opts: MockOptions) {
     if (!scenarioArmed) return;
     scenarioArmed = false;
     const charge = db.charges.find(
-      (c) => c.id === "c-hoy-10" && c.attendance === "scheduled",
+      (c) => c.id === "c-hoy-12" && c.attendance === "scheduled",
     );
     if (!charge) return;
     later(7000, () => {

@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOnboardingPending } from "../../state/onboarding";
 import { colors } from "../../theme/tokens";
 import { DemoBanner } from "../../ui/rows";
+import { Text } from "../../ui/Text";
 
 // Pestañas solo con texto: cortas y legibles, sin íconos que adivinar.
 function TabLabel({ label, focused }: { label: string; focused: boolean }) {

@@ -1,11 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../../api/client";
 import { call } from "../../api/errors";
 import { useApi } from "../../hooks/useApi";
@@ -22,6 +16,7 @@ import {
   ui,
 } from "../../ui/kit";
 import { ChargeRow } from "../../ui/rows";
+import { Text } from "../../ui/Text";
 
 export default function PacienteDetalle() {
   const { id } = useLocalSearchParams<{ id: string }>();

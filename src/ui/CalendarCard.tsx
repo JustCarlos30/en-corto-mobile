@@ -2,7 +2,7 @@
 // la bienvenida después del alta y Ajustes; se comporta igual en las dos.
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { call, errorMessage } from "../api/errors";
 import type { Connection } from "../api/types";
@@ -13,6 +13,7 @@ import {
 } from "../hooks/useCalendarConnect";
 import { colors, radius } from "../theme/tokens";
 import { Button, Card, Chip, Empty, ErrorBox, Loading, ui } from "./kit";
+import { Text } from "./Text";
 
 const STATE: Record<
   Connection["state"],

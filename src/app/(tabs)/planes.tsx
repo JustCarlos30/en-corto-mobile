@@ -3,19 +3,13 @@
 // pasa sin que la operadora toque «Aprobar» aquí.
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../../api/client";
 import { call } from "../../api/errors";
 import type { Plan } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { relativeAgo } from "../../lib/format";
-import { sortPending } from "../../lib/plans";
+import { planStatusLabel, sortPending } from "../../lib/plans";
 import { useAppEvents } from "../../state/events";
 import { colors } from "../../theme/tokens";
 import {
@@ -28,7 +22,8 @@ import {
   Title,
   ui,
 } from "../../ui/kit";
-import { PLAN_STATUS, PlanCard, StepLine } from "../../ui/PlanCard";
+import { PlanCard, StepLine } from "../../ui/PlanCard";
+import { Text } from "../../ui/Text";
 
 export default function Planes() {
   const { plan: focusId } = useLocalSearchParams<{ plan?: string }>();
@@ -91,17 +86,18 @@ export default function Planes() {
       <Title
         sub={
           count > 1
-            ? `Tienes ${count} por aprobar. Cada uno se aprueba por separado.`
-            : "Revisa cada paso. Solo se hace lo que apruebes."
+            ? `Hay ${count} cosas por aprobar. Cada una se aprueba por separado.`
+            : "Revisa lo que propone tu equipo. Solo se hace lo que apruebes."
         }
       >
-        Planes
+        Tu equipo propone
       </Title>
 
       {focused.data && focused.data.status !== "pending" ? (
         <Card style={s.result}>
           <Text style={ui.strong}>
-            Ese plan ya no está por aprobar: {PLAN_STATUS[focused.data.status]}.
+            Ese plan ya no está por aprobar:{" "}
+            {planStatusLabel(focused.data, Date.now()).toLowerCase()}.
           </Text>
         </Card>
       ) : null}
@@ -134,8 +130,8 @@ export default function Planes() {
         ))
       ) : (
         <Empty
-          title="No hay planes por aprobar."
-          text="Cuando le pidas algo a En Corto, o un paciente pida cambiar su cita, el plan aparecerá aquí."
+          title="No hay nada por aprobar."
+          text="Cuando tu equipo proponga algo, o un paciente pida cambiar su cita, lo verás aquí. Nada se hace sin tu sí."
         />
       )}
 
@@ -146,7 +142,7 @@ export default function Planes() {
               <View style={s.planHead}>
                 <Text style={ui.ink2}>{relativeAgo(p.createdAt)}</Text>
                 <Chip
-                  label={PLAN_STATUS[p.status]}
+                  label={planStatusLabel(p, Date.now())}
                   tone={p.status === "done" ? "ok" : "off"}
                 />
               </View>

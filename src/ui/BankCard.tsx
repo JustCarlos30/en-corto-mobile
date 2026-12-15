@@ -3,7 +3,7 @@
 // actualiza solo con `bank.updated` (el worker registra la CLABE con pey).
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { ApiError, call, callWithStatus, errorMessage } from "../api/errors";
 import { useApi } from "../hooks/useApi";
@@ -11,6 +11,7 @@ import { bankView, retryErrorMessage } from "../lib/bank";
 import { useAppEvents } from "../state/events";
 import { colors } from "../theme/tokens";
 import { Button, Card, Chip, ErrorBox, Loading, ui } from "./kit";
+import { Text } from "./Text";
 
 export function BankCard() {
   const me = useApi(() => call(api.GET("/me")), []);

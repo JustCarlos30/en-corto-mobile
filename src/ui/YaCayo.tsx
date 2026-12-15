@@ -8,7 +8,6 @@ import {
   Animated,
   Modal,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +22,7 @@ import { paidMoments, usePaidMoment } from "../state/paid";
 import { colors } from "../theme/tokens";
 import { AgentAvatar } from "./AgentAvatar";
 import { Button } from "./kit";
+import { Text } from "./Text";
 
 /** Respeta «reducir movimiento» del sistema. */
 function useReducedMotion(): boolean | null {
@@ -167,6 +167,7 @@ function Moment({ info }: { info: PaidInfo }) {
               <Text style={s.by}>Ya está en tu cuenta</Text>
             </View>
           </View>
+          <AgentAvatar id="en-corto" mood="yacayo" size={84} />
           <Text style={s.title}>¡Ya cayó!</Text>
           <View style={s.who}>
             <Text style={s.alias} numberOfLines={2}>

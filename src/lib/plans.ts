@@ -99,7 +99,9 @@ export function pendingSummary(plans: readonly Plan[]): {
   const n = plans.length;
   const requests = plans.filter(isPatientRequest).length;
   const title =
-    n === 1 ? "Tienes un plan por aprobar" : `Tienes ${n} planes por aprobar`;
+    n === 1
+      ? "Tu equipo propone algo por aprobar"
+      : `Tu equipo propone ${n} cosas por aprobar`;
   const parts: string[] = [];
   if (requests === 1 && n === 1)
     parts.push("Un paciente pidió cambiar su cita.");
@@ -109,8 +111,8 @@ export function pendingSummary(plans: readonly Plan[]): {
     parts.push(`${requests} son pacientes que pidieron cambiar su cita.`);
   parts.push(
     n === 1
-      ? "Nada se manda hasta que lo apruebes. Toca para revisarlo."
-      : "Nada se manda hasta que los apruebes. Toca para revisarlos.",
+      ? "Nada se hace hasta que lo apruebes. Toca para revisarlo."
+      : "Nada se hace hasta que los apruebes. Toca para revisarlos.",
   );
   return { title, text: parts.join(" ") };
 }
@@ -133,4 +135,54 @@ export function isWarning(step: { state: string; result?: string }): boolean {
     step.state === "failed" ||
     (step.result?.trimStart().startsWith("⚠️") ?? false)
   );
+}
+
+/**
+ * Las tres etapas de un cobro o recordatorio, con las mismas palabras en todas
+ * partes: «Por aprobar» → «Mandado, esperando al banco» (o «Programado para
+ * HH:MM») → «¡Ya cayó!». Un paso `done` de cobro todavía no es un pago.
+ */
+export interface StepBadge {
+  label: string;
+  tone: "ok" | "wait" | "off" | "bad";
+}
+
+export function stepBadge(step: {
+  kind: string;
+  state: string;
+  result?: string;
+}): StepBadge {
+  if (step.state === "pending") return { label: "Por aprobar", tone: "wait" };
+  if (step.state === "failed") return { label: "No se hizo", tone: "bad" };
+  if (step.state === "skipped") return { label: "Omitido", tone: "off" };
+  const scheduled = /^Programado para (\d{1,2}:\d{2})/.exec(step.result ?? "");
+  if (scheduled)
+    return { label: `Programado para ${scheduled[1]}`, tone: "wait" };
+  if (step.kind === "charge" || step.kind === "chargeNew")
+    return { label: "Mandado, esperando al banco", tone: "wait" };
+  return { label: "Hecho", tone: "ok" };
+}
+
+/** Por qué un plan ya no está por aprobar, sin confundir vencido con reemplazado. */
+export function planEndedTitle(
+  plan: { status: string; expiresAt: string },
+  now: number,
+): string {
+  if (plan.status === "done") return "Listo. Así quedó:";
+  if (plan.status === "rejected")
+    return "Rechazaste este plan. No se hizo nada.";
+  return Date.parse(plan.expiresAt) > now
+    ? "Reemplazado por un plan nuevo. No se hizo nada."
+    : "Este plan venció. No se hizo nada.";
+}
+
+/** Etiqueta corta del estado de un plan, con «Reemplazado» cuando lo fue. */
+export function planStatusLabel(
+  plan: { status: string; expiresAt: string },
+  now: number,
+): string {
+  if (plan.status === "pending") return "Por aprobar";
+  if (plan.status === "done") return "Aprobado";
+  if (plan.status === "rejected") return "Rechazado";
+  return Date.parse(plan.expiresAt) > now ? "Reemplazado" : "Venció";
 }

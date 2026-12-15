@@ -4,7 +4,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -13,8 +12,10 @@ import { ApiError, errorMessage } from "../api/errors";
 import { formatPhone, normalizePhone } from "../lib/format";
 import { useAuth } from "../state/auth";
 import { colors } from "../theme/tokens";
+import { AgentAvatar } from "../ui/AgentAvatar";
 import { Button, ErrorBox, Field, ui } from "../ui/kit";
 import { DemoBanner } from "../ui/rows";
+import { Text } from "../ui/Text";
 
 type Step =
   | { kind: "phone" }
@@ -93,6 +94,7 @@ export default function Login() {
           contentContainerStyle={s.wrap}
           keyboardShouldPersistTaps="handled"
         >
+          <AgentAvatar id="en-corto" size={84} />
           <View style={s.brandRow}>
             <Text style={s.brand} accessibilityRole="header">
               En Corto

@@ -5,7 +5,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from "react-native";
 import { api, mockControls } from "../../api/client";
@@ -35,6 +34,7 @@ import {
   Title,
   ui,
 } from "../../ui/kit";
+import { Text } from "../../ui/Text";
 
 function Row({ children }: { children: ReactNode }) {
   return <View style={s.row}>{children}</View>;

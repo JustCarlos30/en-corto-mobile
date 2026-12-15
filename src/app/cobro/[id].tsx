@@ -1,12 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../../api/client";
 import { call, callWithStatus, errorMessage } from "../../api/errors";
 import type { Charge } from "../../api/types";
@@ -26,6 +20,7 @@ import {
   ui,
 } from "../../ui/kit";
 import { ChargeActions } from "../../ui/QuickActions";
+import { Text } from "../../ui/Text";
 
 const ATTENDANCE: Record<Charge["attendance"], string> = {
   scheduled: "Agendada",

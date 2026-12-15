@@ -5,7 +5,7 @@
 // «Aprobar». Si el servidor rechaza el paso, se muestra su motivo tal cual.
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { call, errorMessage } from "../api/errors";
 import type { Plan } from "../api/types";
@@ -48,6 +48,7 @@ import {
   ui,
 } from "../ui/kit";
 import { PlanCard, PlanSummary } from "../ui/PlanCard";
+import { Text } from "../ui/Text";
 
 type Kind = "cobrar" | "recordar" | "asistencia" | "mover" | "mensaje";
 

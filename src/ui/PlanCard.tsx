@@ -5,7 +5,7 @@
 // qué agente del equipo lo propone. Nada que mueva dinero o le escriba a un
 // paciente pasa sin que la operadora toque «Aprobar».
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { ApiError, call, errorMessage } from "../api/errors";
 import type { Plan, PlanStep } from "../api/types";
@@ -18,33 +18,20 @@ import {
   isWarning,
   PLAN_STALE_MESSAGE,
   plainText,
+  planEndedTitle,
   planOrigin,
   remainingMs,
   selectableSteps,
+  stepBadge,
   toggleStep,
 } from "../lib/plans";
 import { pollUntil } from "../lib/settle";
+import { push } from "../push";
 import { useAppEvents } from "../state/events";
 import { colors } from "../theme/tokens";
 import { AgentTag } from "./AgentAvatar";
 import { Button, Card, Checkbox, Chip, ErrorBox, Loading, ui } from "./kit";
-
-const STEP_STATE: Record<
-  PlanStep["state"],
-  { label: string; tone: "ok" | "wait" | "off" | "bad" }
-> = {
-  pending: { label: "Por aprobar", tone: "wait" },
-  done: { label: "Hecho", tone: "ok" },
-  failed: { label: "Falló", tone: "bad" },
-  skipped: { label: "Omitido", tone: "off" },
-};
-
-export const PLAN_STATUS: Record<Plan["status"], string> = {
-  pending: "Pendiente",
-  done: "Aprobado",
-  rejected: "Rechazado",
-  expired: "Venció",
-};
+import { Text } from "./Text";
 
 /** Quién propone el paso: el agente según el tipo de paso (lib/agents.ts). */
 function StepAgent({ step }: { step: PlanStep }) {
@@ -56,19 +43,29 @@ function StepAgent({ step }: { step: PlanStep }) {
 }
 
 export function StepLine({ step }: { step: PlanStep }) {
-  const st = STEP_STATE[step.state];
+  const st = stepBadge(step);
   const warn = isWarning(step);
+  // Una etapa larga («Mandado, esperando al banco») va debajo, no aprieta el texto.
+  const long = st.label.length > 12;
+  // «Programado para HH:MM» ya lo dice la etapa: no se repite en el resultado.
+  const result =
+    step.result && !/^Programado para/.test(step.result) ? step.result : null;
   return (
     <View style={s.stepLine}>
       <Text style={s.stepN}>{step.n}.</Text>
       <View style={ui.grow}>
         <Text style={ui.ink}>{step.summary}</Text>
-        {step.result ? (
-          <Text style={warn ? s.warn : ui.ink3}>{plainText(step.result)}</Text>
+        {result ? (
+          <Text style={warn ? s.warn : ui.ink3}>{plainText(result)}</Text>
+        ) : null}
+        {long ? (
+          <View style={s.stage}>
+            <Chip label={st.label} tone={st.tone} />
+          </View>
         ) : null}
         <StepAgent step={step} />
       </View>
-      <Chip label={st.label} tone={st.tone} />
+      {long ? null : <Chip label={st.label} tone={st.tone} />}
     </View>
   );
 }
@@ -107,9 +104,11 @@ function PendingPlan({
           body,
         }),
       );
+      push.dismissPlan(plan.id);
       onChanged(r.plan);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
+        push.dismissPlan(plan.id);
         setError(PLAN_STALE_MESSAGE);
         onStale();
       } else setError(errorMessage(e));
@@ -125,9 +124,11 @@ function PendingPlan({
       await call(
         api.POST("/plans/{id}/reject", { params: { path: { id: plan.id } } }),
       );
+      push.dismissPlan(plan.id);
       onChanged(null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
+        push.dismissPlan(plan.id);
         setError(PLAN_STALE_MESSAGE);
         onStale();
       } else setError(errorMessage(e));
@@ -158,7 +159,9 @@ function PendingPlan({
       <Text style={s.planLead}>
         {origin.patientRequest
           ? "Tu paciente pidió este cambio. Si lo apruebas, la cita se mueve; si no, sigue igual."
-          : `${open.length === 1 ? "Este es el paso. " : `Son ${open.length} pasos. `}Elige cuáles apruebas; nada se manda antes.`}
+          : open.length === 1
+            ? "Nada se hace hasta que lo apruebes."
+            : `Tu equipo propone ${open.length} cosas. Elige cuáles apruebas; nada se hace antes.`}
       </Text>
 
       {plan.steps.map((step) =>
@@ -183,7 +186,7 @@ function PendingPlan({
 
       {plan.missing?.length ? (
         <View style={s.missing}>
-          <Text style={s.missingTitle}>Me falta para cobrar</Text>
+          <Text style={s.missingTitle}>Lo que no pude resolver</Text>
           <AgentTag id={agentForMissing().id} />
           {plan.missing.map((m) => (
             <Text key={m.query} style={ui.ink2}>
@@ -335,12 +338,7 @@ export function PlanCard({
 
 /** Cómo quedó un plan que ya no está por aprobar. */
 export function PlanSummary({ plan }: { plan: Plan }) {
-  const title =
-    plan.status === "done"
-      ? "Listo. Así quedó:"
-      : plan.status === "rejected"
-        ? "Plan rechazado. No se hizo nada."
-        : "Este plan venció. Pídele a En Corto uno nuevo.";
+  const title = planEndedTitle(plan, Date.now());
   return (
     <Card style={plan.status === "done" ? s.result : s.planCard}>
       <Text style={ui.strong}>{title}</Text>
@@ -399,6 +397,7 @@ export function InlinePlan({ planId }: { planId: string }) {
 }
 
 const s = StyleSheet.create({
+  stage: { alignSelf: "flex-start", marginTop: 6 },
   planCard: { gap: 6, marginBottom: 12, borderColor: colors.ink3 },
   planFocus: { borderColor: colors.accent },
   planHead: {

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { API_MOCK } from "../api/config";
 import type { Charge } from "../api/types";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../lib/format";
 import { colors } from "../theme/tokens";
 import { Card, StatusChip } from "./kit";
+import { Text } from "./Text";
 
 export function ChargeRow({
   charge,

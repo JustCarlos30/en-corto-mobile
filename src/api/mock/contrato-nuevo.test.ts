@@ -298,10 +298,10 @@ describe("avisos del paciente", () => {
     const pushes: { title: string; data: Record<string, unknown> }[] = [];
     server.onPush((p) => pushes.push(p));
 
-    server.patientAlert("c-hoy-6", "payment_unknown");
+    server.patientAlert("c-hoy-7", "payment_unknown");
     expect(events.at(-1)).toMatchObject({
       type: "patient.alert",
-      data: { chargeId: "c-hoy-6", kind: "payment_unknown" },
+      data: { chargeId: "c-hoy-7", kind: "payment_unknown" },
     });
     expect(Object.keys(pushes.at(-1)?.data ?? {}).sort()).toEqual([
       "chargeId",
@@ -319,7 +319,7 @@ describe("avisos del paciente", () => {
       body: { patientAlert: false },
     });
     const before = pushes.length;
-    server.patientAlert("c-hoy-6", "patient_message");
+    server.patientAlert("c-hoy-7", "patient_message");
     expect(pushes.length).toBe(before);
     expect(events.at(-1)?.data.kind).toBe("patient_message");
   });
@@ -363,7 +363,7 @@ describe("varios planes pendientes", () => {
         body: { steps: ["Asistencia c-hoy-3 | asistio"] },
       }),
     );
-    const theirs = server.patientRequestsMove("c-hoy-10");
+    const theirs = server.patientRequestsMove("c-hoy-12");
     expect(theirs?.source).toBe("patient");
 
     const pending = await json<{ items: PlanOut[] }>(
@@ -392,7 +392,7 @@ describe("varios planes pendientes", () => {
         body: { steps: ["Asistencia c-hoy-3 | asistio"] },
       }),
     );
-    const patientPlan = server.patientRequestsMove("c-hoy-10");
+    const patientPlan = server.patientRequestsMove("c-hoy-12");
     const next = await json<PlanOut>(
       await req("/plans", {
         method: "POST",
@@ -428,8 +428,8 @@ describe("varios planes pendientes", () => {
   it("otro pedido del mismo paciente reemplaza al anterior", async () => {
     const server = fresh();
     const req = await signIn(server);
-    const a = server.patientRequestsMove("c-hoy-10");
-    const b = server.patientRequestsMove("c-hoy-10");
+    const a = server.patientRequestsMove("c-hoy-12");
+    const b = server.patientRequestsMove("c-hoy-12");
     expect(
       (await req(`/plans/${a?.id}/approve`, { method: "POST", body: {} }))
         .status,
@@ -445,7 +445,7 @@ describe("varios planes pendientes", () => {
       if (e.type === "patient.alert")
         kinds.push((e.data as { kind: string }).kind);
     });
-    const p = server.patientRequestsMove("c-hoy-10");
+    const p = server.patientRequestsMove("c-hoy-12");
     await req(`/plans/${p?.id}/reject`, { method: "POST" });
     expect(kinds).toEqual(["move_requested", "move_released"]);
   });
@@ -453,11 +453,11 @@ describe("varios planes pendientes", () => {
   it("aprobar el pedido del paciente después de que la operadora movió la cita falla con aviso", async () => {
     const server = fresh();
     const req = await signIn(server);
-    const p = server.patientRequestsMove("c-hoy-10");
+    const p = server.patientRequestsMove("c-hoy-12");
     const mine = await json<PlanOut>(
       await req("/plans", {
         method: "POST",
-        body: { steps: [`Mover c-hoy-10 | ${iso(Date.now() + 2 * DAY)}`] },
+        body: { steps: [`Mover c-hoy-12 | ${iso(Date.now() + 2 * DAY)}`] },
       }),
     );
     await req(`/plans/${mine.id}/approve`, { method: "POST", body: {} });
@@ -509,12 +509,12 @@ describe("Mover", () => {
     const server = fresh();
     const req = await signIn(server);
     const plan = await json<PlanOut>(
-      await post(req, `Mover c-hoy-10 | ${iso(Date.now() + 3 * DAY)}`),
+      await post(req, `Mover c-hoy-12 | ${iso(Date.now() + 3 * DAY)}`),
     );
     const done = await json<{ plan: PlanOut }>(
       await req(`/plans/${plan.id}/approve`, { method: "POST", body: {} }),
     );
-    expect(done.plan.steps[0]?.result).toMatch(/Le avisé a Valeria Vega\./);
+    expect(done.plan.steps[0]?.result).toMatch(/Le avisé a Valeria Soto\./);
     expect(done.plan.steps[0]?.result).not.toMatch(/⚠️/);
   });
 
@@ -617,10 +617,10 @@ describe("Mensaje", () => {
     req("/plans", { method: "POST", body: { steps } });
   const motive = async (r: Response) =>
     (await json<{ error: { message: string } }>(r)).error.message;
-  // Luis Hernández (5550000106) y Valeria Vega (5550000110) escribieron hace poco.
-  const LUIS = "5550000106";
-  const VALERIA = "5550000110";
-  const ANA = "5550000101";
+  // Luis Peña (5555010007) y Valeria Soto (5555010012) escribieron hace poco.
+  const LUIS = "5555010007";
+  const VALERIA = "5555010012";
+  const ANA = "5555010001";
 
   it("manda un mensaje dentro de la ventana de 24 h", async () => {
     const req = await signIn(fresh());
@@ -631,13 +631,13 @@ describe("Mensaje", () => {
     expect(r.status).toBe(201);
     const plan = await json<PlanOut>(r);
     expect(plan.steps[0]?.kind).toBe("message");
-    expect(plan.steps[0]?.summary).toContain("Luis Hernández");
+    expect(plan.steps[0]?.summary).toContain("Luis Peña");
     expect(plan.steps[0]?.summary).toContain("¿te queda bien a las 5?");
     const done = await json<{ plan: PlanOut }>(
       await req(`/plans/${plan.id}/approve`, { method: "POST", body: {} }),
     );
     expect(done.plan.steps[0]?.state).toBe("done");
-    expect(done.plan.steps[0]?.result).toBe("Le escribí a Luis Hernández.");
+    expect(done.plan.steps[0]?.result).toBe("Le escribí a Luis Peña.");
   });
 
   it("ventana cerrada: 422 con el motivo, textual", async () => {
@@ -659,7 +659,7 @@ describe("Mensaje", () => {
 
   it("sin consentimiento, sin paciente, mensaje largo y apagado", async () => {
     const req = await signIn(fresh());
-    expect(await motive(await post(req, "Mensaje 5550000114 | Hola"))).toMatch(
+    expect(await motive(await post(req, "Mensaje 5555010014 | Hola"))).toMatch(
       /consentimiento/,
     );
     expect(await motive(await post(req, "Mensaje 5559999999 | Hola"))).toMatch(
@@ -698,7 +698,7 @@ describe("Mensaje", () => {
           `Mensaje ${LUIS} | a`,
           `Mensaje ${VALERIA} | b`,
           `Mensaje ${ANA} | c`,
-          "Mensaje 5550000102 | d",
+          "Mensaje 5555010002 | d",
         ),
       ),
     ).toMatch(/^Paso 4: /);
@@ -738,5 +738,99 @@ describe("503 unavailable", () => {
     );
     server.setUnavailable(false);
     expect((await req("/me")).status).toBe(200);
+  });
+});
+
+describe("cuenta nueva y asistente de la landing", () => {
+  const chat = async (req: Req, text: string) => {
+    await req("/chat/messages", { method: "POST", body: { text } });
+    await tick();
+    const list = await json<{
+      items: { text: string; planId?: string; role: string }[];
+    }>(await req("/chat/messages"));
+    return list.items.find((m) => m.role === "asistente") as {
+      text: string;
+      planId?: string;
+    };
+  };
+  const plan = async (req: Req, id: string) =>
+    (await json<{ plan: PlanOut }>(await req(`/plans/${id}`))).plan ??
+    ((await json<PlanOut>(await req(`/plans/${id}`))) as PlanOut);
+
+  it("una cuenta nueva empieza vacía; la demo trae el consultorio de ejemplo", async () => {
+    const server = fresh({ patientScenario: true });
+    const req = await signUp(server);
+    await req("/signup/confirm", { method: "POST" });
+    const patients = await json<{ items: unknown[] }>(await req("/patients"));
+    const charges = await json<{ items: unknown[] }>(await req("/charges"));
+    const plans = await json<{ items: unknown[] }>(await req("/plans"));
+    expect(patients.items).toHaveLength(0);
+    expect(charges.items).toHaveLength(0);
+    expect(plans.items).toHaveLength(0);
+    const demo = await signIn(fresh());
+    const dp = await json<{ items: unknown[] }>(
+      await demo("/patients?limit=50"),
+    );
+    expect(dp.items.length).toBeGreaterThanOrEqual(12);
+    const prof = await json<{ profile: { name: string } }>(await demo("/me"));
+    expect(prof.profile.name).toBe("Mariana Lozano");
+  });
+
+  it("«Recuerda que el anticipo siempre es de $200» guarda un dato, no escribe a nadie", async () => {
+    const server = fresh();
+    const req = await signIn(server);
+    const r = await chat(req, "Recuerda que el anticipo siempre es de $200");
+    expect(r.planId).toBeTruthy();
+    const p = await plan(req, r.planId as string);
+    expect(p.steps.map((s) => s.kind)).toEqual(["remember"]);
+    await req(`/plans/${r.planId}/approve`, { method: "POST", body: {} });
+    const mem = await json<{ items: { fact: string }[] }>(await req("/memory"));
+    expect(mem.items[0]?.fact).toMatch(/anticipo siempre es de \$200/i);
+  });
+
+  it("«Recuérdale a Luis» pregunta cuál, y con el nombre completo arma el recordatorio", async () => {
+    const server = fresh();
+    const req = await signIn(server);
+    const ask = await chat(req, "Recuérdale a Luis");
+    expect(ask.text).toMatch(/¿Cuál Luis\?/);
+    expect(ask.text).toContain("Luis Peña");
+    expect(ask.text).toContain("Luis Ramírez");
+    expect(ask.planId).toBeUndefined();
+    const r = await chat(req, "Luis Peña");
+    expect(r.planId).toBeTruthy();
+    const p = await plan(req, r.planId as string);
+    expect(p.steps.map((s) => s.kind)).toEqual(["remind"]);
+    expect(p.steps[0]?.summary).toContain("Luis Peña");
+  });
+
+  it("nunca le escribe ni le cobra a quien ya pagó", async () => {
+    const server = fresh();
+    const req = await signIn(server);
+    const r = await chat(req, "Recuérdale a Ana López");
+    expect(r.planId).toBeUndefined();
+    expect(r.text).toMatch(/ya pagó/);
+    const c = await chat(req, "Cobra mis citas de hoy");
+    expect(c.planId).toBeUndefined();
+    expect(c.text).toMatch(/11 ya pagaron/);
+  });
+
+  it("agendar por chat crea la cita sin cobrar; luego «cobra mis citas de hoy» manda solo ese cobro", async () => {
+    const server = fresh({ workerMs: 0 });
+    const req = await signIn(server);
+    const r = await chat(req, "Agenda a Fernanda Cruz hoy a las 11 pm");
+    expect(r.planId).toBeTruthy();
+    const p = await plan(req, r.planId as string);
+    expect(p.steps.map((s) => s.kind)).toEqual(["event"]);
+    await req(`/plans/${r.planId}/approve`, { method: "POST", body: {} });
+    const c = await chat(req, "Cobra mis citas de hoy");
+    expect(c.text).toMatch(/1 cobro CoDi, \$550/);
+    const cp = await plan(req, c.planId as string);
+    expect(cp.steps).toHaveLength(1);
+    expect(cp.steps[0]?.kind).toBe("charge");
+    expect(cp.steps[0]?.summary).toContain("Fernanda Cruz");
+    const done = await json<{ plan: PlanOut }>(
+      await req(`/plans/${c.planId}/approve`, { method: "POST", body: {} }),
+    );
+    expect(done.plan.steps[0]?.result).toMatch(/Esperando al banco/);
   });
 });

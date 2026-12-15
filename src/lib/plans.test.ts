@@ -7,10 +7,12 @@ import {
   isWarning,
   pendingSummary,
   plainText,
+  planEndedTitle,
   planOrigin,
   remainingMs,
   selectableSteps,
   sortPending,
+  stepBadge,
   toggleStep,
 } from "./plans";
 
@@ -134,10 +136,12 @@ describe("varios planes pendientes", () => {
   });
 
   it("resume uno o varios", () => {
-    expect(pendingSummary([mine]).title).toBe("Tienes un plan por aprobar");
+    expect(pendingSummary([mine]).title).toBe(
+      "Tu equipo propone algo por aprobar",
+    );
     expect(pendingSummary([early]).text).toMatch(/Un paciente pidió/);
     const many = pendingSummary([mine, early, late]);
-    expect(many.title).toBe("Tienes 3 planes por aprobar");
+    expect(many.title).toBe("Tu equipo propone 3 cosas por aprobar");
     expect(many.text).toMatch(/2 son pacientes/);
     expect(pendingSummary([mine, early]).text).toMatch(/Uno es un paciente/);
   });
@@ -164,6 +168,48 @@ describe("plainText", () => {
     );
     expect(plainText("Paso 1: 2 * 3 sin pares")).toBe(
       "Paso 1: 2 * 3 sin pares",
+    );
+  });
+});
+
+describe("etapas visibles", () => {
+  it("cobro mandado no es «Hecho» y el recordatorio programado dice la hora", () => {
+    expect(stepBadge({ kind: "charge", state: "pending" }).label).toBe(
+      "Por aprobar",
+    );
+    expect(stepBadge({ kind: "chargeNew", state: "done" }).label).toBe(
+      "Mandado, esperando al banco",
+    );
+    expect(
+      stepBadge({
+        kind: "remind",
+        state: "done",
+        result: "Programado para 18:00.",
+      }).label,
+    ).toBe("Programado para 18:00");
+    expect(
+      stepBadge({ kind: "remind", state: "done", result: "Le escribí a Ana." })
+        .label,
+    ).toBe("Hecho");
+    expect(stepBadge({ kind: "move", state: "failed" }).tone).toBe("bad");
+  });
+
+  it("distingue reemplazado de vencido", () => {
+    const now = Date.parse("2026-12-14T12:00:00Z");
+    expect(
+      planEndedTitle(
+        { status: "expired", expiresAt: "2026-12-14T12:20:00Z" },
+        now,
+      ),
+    ).toMatch(/Reemplazado por un plan nuevo/);
+    expect(
+      planEndedTitle(
+        { status: "expired", expiresAt: "2026-12-14T11:30:00Z" },
+        now,
+      ),
+    ).toMatch(/venció/);
+    expect(planEndedTitle({ status: "done", expiresAt: "" }, now)).toMatch(
+      /Listo/,
     );
   });
 });

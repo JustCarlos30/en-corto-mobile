@@ -42,7 +42,7 @@ export const PUSH_PREFS: readonly {
   {
     key: "planCreated",
     type: "plan.created",
-    label: "Planes por aprobar",
+    label: "Lo que tu equipo propone",
     help: "Cuando hay un plan esperando tu sí.",
   },
   {

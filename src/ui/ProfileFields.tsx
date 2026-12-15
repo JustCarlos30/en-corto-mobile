@@ -21,21 +21,21 @@ export function ProfileFields({
         onChangeText={(name) => onChange({ name })}
         error={errors.name}
         autoComplete="name"
-        placeholder="Sofía Ramírez"
+        placeholder="Ej. Mariana Lozano"
       />
       <Field
         label="Consultorio"
         value={form.clinic}
         onChangeText={(clinic) => onChange({ clinic })}
         error={errors.clinic}
-        placeholder="Consultorio Ramírez"
+        placeholder="Ej. Nutrición Lozano"
       />
       <Field
         label="Especialidad (opcional)"
         value={form.specialty}
         onChangeText={(specialty) => onChange({ specialty })}
         error={errors.specialty}
-        placeholder="Nutrición"
+        placeholder="Ej. Nutrición"
       />
       <Field
         label="Precio de la consulta (pesos)"
@@ -43,7 +43,7 @@ export function ProfileFields({
         onChangeText={(price) => onChange({ price })}
         error={errors.price}
         keyboardType="decimal-pad"
-        placeholder="550"
+        placeholder="Ej. 550"
       />
       <Field
         label="Anticipo para apartar (pesos, opcional)"
@@ -51,7 +51,7 @@ export function ProfileFields({
         onChangeText={(deposit) => onChange({ deposit })}
         error={errors.deposit}
         keyboardType="decimal-pad"
-        placeholder="200"
+        placeholder="Ej. 200"
         help="Déjalo vacío si no pides anticipo."
       />
       <Field

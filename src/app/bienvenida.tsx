@@ -1,7 +1,7 @@
 // Después del alta: dos pasos opcionales en una sola pantalla. Los dos también
 // están en Ajustes; aquí solo se ofrecen una vez para que la cuenta quede lista.
 import { router } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { onboarding } from "../state/onboarding";
 import { colors } from "../theme/tokens";
@@ -9,6 +9,7 @@ import { BankCard } from "../ui/BankCard";
 import { CalendarCard } from "../ui/CalendarCard";
 import { Button, Section, Title, ui } from "../ui/kit";
 import { DemoBanner } from "../ui/rows";
+import { Text } from "../ui/Text";
 
 export default function Bienvenida() {
   function done() {

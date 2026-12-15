@@ -136,6 +136,12 @@ export function createPushController(opts: PushControllerOptions) {
 
     dismiss,
 
+    /** Ya se decidió ese plan: su aviso «por aprobar» sobra. */
+    dismissPlan(planId: string) {
+      const d = banner?.data;
+      if (d && d.type === "plan.created" && d.planId === planId) dismiss();
+    },
+
     /** Hay sesión de operadora y la navegación ya está montada. */
     setReady(value: boolean) {
       ready = value;
