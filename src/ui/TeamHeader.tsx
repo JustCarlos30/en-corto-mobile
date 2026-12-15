@@ -1,120 +1,179 @@
-// El equipo arriba al centro del chat. Cada personaje se ve como en la landing;
-// el que está trabajando (escribiendo o con algo por aprobar) sube y lleva aro
-// lima. Tocar todo el bloque abre «Lo que ha hecho tu equipo». Mientras no
-// haya actividad se muestra solo En Corto.
-import { router } from "expo-router";
-import { Pressable, StyleSheet, View } from "react-native";
+// Arriba del chat: el menú a la izquierda y, al centro, UN agente: el que está
+// actuando (lib/active-agent.ts). Si varios tienen algo se turnan cada pocos
+// segundos con un fundido; con «reducir movimiento» el cambio es directo.
+// Debajo, una línea en su voz. Tocar al agente abre «Actividad del equipo».
+import { router, useIsFocused } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
+import {
+  type ActiveAgent,
+  agentVoice,
+  othersHint,
+  shouldRotate,
+} from "../lib/active-agent";
 import { agentById } from "../lib/agents";
-import { type AgentState, teamStatusLine } from "../lib/team";
 import { colors, radius, themed } from "../theme/tokens";
-import { AgentAvatar } from "./AgentAvatar";
+import { MenuButton } from "./AppDrawer";
+import { LiveAgent } from "./LiveAgent";
+import { NATIVE_DRIVER, useReducedMotion } from "./motion";
 import { Text } from "./Text";
 
+const TURN_MS = 3600;
+
 export function TeamHeader({
-  team,
-  quiet,
+  agents,
+  hop = 0,
 }: {
-  team: AgentState[];
-  /**
-   * Sin actividad todavía (cuenta nueva): solo En Corto, sin el equipo ni
-   * «ver lo que ha hecho» (no ha hecho nada).
-   */
-  quiet?: boolean;
+  agents: readonly ActiveAgent[];
+  /** Cambia para que el agente al centro dé un saltito (un like, un pago). */
+  hop?: number;
 }) {
-  if (quiet)
-    return (
-      <View style={[s.wrap, s.quiet]}>
-        <AgentAvatar id="en-corto" size={36} background={colors.surface} />
-        <Text style={s.name} accessibilityRole="header">
-          En Corto
-        </Text>
-      </View>
-    );
-  const line = teamStatusLine(team);
-  const busy = team.some((a) => a.activity !== "en-espera");
+  const focused = useIsFocused();
+  const reduce = useReducedMotion();
+  const [turn, setTurn] = useState(0);
+  const rotate = shouldRotate(agents);
+
+  useEffect(() => {
+    if (!rotate || !focused) return;
+    const t = setInterval(() => setTurn((n) => n + 1), TURN_MS);
+    return () => clearInterval(t);
+  }, [rotate, focused]);
+
+  const current = (rotate ? agents[turn % agents.length] : agents[0]) ??
+    agents[0] ?? {
+      id: "en-corto" as const,
+      reason: "listo" as const,
+      pending: 0,
+    };
+  const key = `${current.id}-${current.reason}`;
+
+  // Fundido y escala al cambiar de agente.
+  const fade = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: corre al cambiar de agente.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (reduce) {
+      fade.setValue(1);
+      return;
+    }
+    fade.setValue(0);
+    Animated.timing(fade, {
+      toValue: 1,
+      duration: 380,
+      easing: Easing.out(Easing.back(1.6)),
+      useNativeDriver: NATIVE_DRIVER,
+    }).start();
+  }, [key]);
+
+  const line = agentVoice(current);
+  const hint = othersHint(agents);
+  const working = current.reason !== "listo";
+  const name = agentById(current.id).name;
+
   return (
-    <Pressable
-      onPress={() => router.push("/historial")}
-      accessibilityRole="button"
-      accessibilityLabel={`Tu equipo. ${line}`}
-      accessibilityHint="Abre todo lo que ha hecho tu equipo"
-      style={({ pressed }) => [s.wrap, pressed && s.pressed]}
-    >
-      <View style={s.row}>
-        {team.map((a) => {
-          const on = a.activity !== "en-espera";
-          const center = a.id === "en-corto";
-          return (
-            <View
-              key={a.id}
-              style={[s.slot, center && s.center, on && s.on]}
-              accessibilityLabel={agentById(a.id).name}
-            >
-              <AgentAvatar
-                id={a.id}
-                size={center ? 44 : 30}
-                background={on ? colors.accentSoft : colors.surface}
-                mood={a.activity === "propone" ? "propone" : undefined}
-              />
-              {a.pending > 0 ? (
-                <View style={s.count}>
-                  <Text style={s.countText}>{a.pending}</Text>
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
-      </View>
-      <Text style={s.name}>Tu equipo</Text>
-      <Text
-        style={[s.line, busy && s.lineBusy]}
-        numberOfLines={2}
-        accessibilityLiveRegion="polite"
+    <View style={s.wrap}>
+      <MenuButton />
+      <Pressable
+        onPress={() => router.push("/historial")}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}. ${line}${hint ? `. Y ${hint.slice(1)} más con algo` : ""}`}
+        accessibilityHint="Abre la actividad de tu equipo"
+        style={({ pressed }) => [s.center, pressed && s.pressed]}
       >
-        {line}
-      </Text>
-    </Pressable>
+        <View style={s.stage}>
+          <Animated.View
+            style={{
+              opacity: fade,
+              transform: [
+                {
+                  scale: fade.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.7, 1],
+                  }),
+                },
+              ],
+            }}
+          >
+            <View style={[s.halo, working && s.haloOn]}>
+              <LiveAgent
+                key={current.id}
+                id={current.id}
+                size={42}
+                motion={working ? "working" : "idle"}
+                hop={hop}
+                paused={!focused}
+                mood={current.reason === "cobro" ? "yacayo" : undefined}
+                background={working ? colors.accentSoft : colors.surface}
+              />
+            </View>
+          </Animated.View>
+          {current.pending > 0 ? (
+            <View style={s.count}>
+              <Text style={s.countText}>{current.pending}</Text>
+            </View>
+          ) : null}
+          {hint ? (
+            <View style={s.more}>
+              <Text style={s.moreText}>{hint}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Animated.View style={{ opacity: fade }}>
+          <Text
+            style={[s.line, working && s.lineBusy]}
+            numberOfLines={1}
+            accessibilityLiveRegion="polite"
+          >
+            {line}
+          </Text>
+        </Animated.View>
+      </Pressable>
+      <View style={s.side} />
+    </View>
   );
 }
 
 const s = themed(() =>
   StyleSheet.create({
     wrap: {
+      flexDirection: "row",
       alignItems: "center",
-      paddingTop: 12,
-      paddingBottom: 10,
-      paddingHorizontal: 16,
-      gap: 2,
+      paddingHorizontal: 6,
+      paddingTop: 6,
+      paddingBottom: 6,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
+    },
+    side: { width: 44 },
+    center: {
+      flex: 1,
+      alignItems: "center",
+      gap: 2,
+      borderRadius: radius.surface,
+      paddingVertical: 2,
       minHeight: 44,
     },
-    quiet: { flexDirection: "row", justifyContent: "center", gap: 10 },
     pressed: { backgroundColor: colors.surface },
-    row: {
-      flexDirection: "row",
-      alignItems: "flex-end",
-      justifyContent: "center",
-      gap: 6,
-      marginBottom: 4,
-    },
-    slot: {
-      padding: 5,
+    stage: { alignItems: "center", justifyContent: "center" },
+    halo: {
+      padding: 6,
       borderRadius: radius.pill,
-      backgroundColor: colors.surface,
       borderWidth: 2,
       borderColor: colors.line,
+      backgroundColor: colors.surface,
     },
-    center: { padding: 7 },
-    on: {
+    haloOn: {
       borderColor: colors.accentText,
       backgroundColor: colors.accentSoft,
-      transform: [{ translateY: -4 }],
     },
     count: {
       position: "absolute",
-      top: -6,
-      right: -6,
+      top: -4,
+      right: -10,
       minWidth: 20,
       height: 20,
       borderRadius: 10,
@@ -124,8 +183,24 @@ const s = themed(() =>
       justifyContent: "center",
     },
     countText: { color: colors.accentInk, fontSize: 11, fontWeight: "700" },
-    name: { color: colors.ink, fontSize: 17, fontWeight: "700" },
-    line: { color: colors.ink3, fontSize: 13, textAlign: "center" },
+    more: {
+      position: "absolute",
+      bottom: -2,
+      right: -16,
+      borderRadius: 9,
+      paddingHorizontal: 5,
+      paddingVertical: 1,
+      backgroundColor: colors.surface2,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    moreText: { color: colors.ink2, fontSize: 10, fontWeight: "700" },
+    line: {
+      color: colors.ink3,
+      fontSize: 13,
+      textAlign: "center",
+      paddingHorizontal: 4,
+    },
     lineBusy: { color: colors.accentText, fontWeight: "600" },
   }),
 );
