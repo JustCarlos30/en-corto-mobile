@@ -11,6 +11,7 @@ import { call, errorMessage } from "../api/errors";
 import type { Plan } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import { dayLabel, dayTitle, shiftDay } from "../lib/agenda";
+import { cap } from "../lib/business";
 import {
   formatDateTime,
   formatMoney,
@@ -35,6 +36,7 @@ import {
   remindOptions,
   remindStep,
 } from "../lib/quick-actions";
+import { useVocab } from "../state/business";
 import { colors, themed } from "../theme/tokens";
 import {
   Button,
@@ -52,13 +54,14 @@ import { Text } from "../ui/Text";
 
 type Kind = "cobrar" | "recordar" | "asistencia" | "mover" | "mensaje";
 
-const TITLE: Record<Kind, string> = {
-  cobrar: "Nueva cita y cobro",
-  recordar: "Mandar recordatorio",
-  asistencia: "Marcar asistencia",
-  mover: "Reagendar una cita",
-  mensaje: "Mensaje al paciente",
-};
+const titleFor = (kind: Kind, client: string): string =>
+  ({
+    cobrar: "Nueva cita y cobro",
+    recordar: "Mandar recordatorio",
+    asistencia: "Marcar asistencia",
+    mover: "Reagendar una cita",
+    mensaje: `Mensaje al ${client}`,
+  })[kind];
 
 /** Hora redonda siguiente en México, como sugerencia. */
 function nextHour(now = Date.now()): string {
@@ -122,12 +125,13 @@ function CobrarForm({
   onStep: (step: string) => void;
   busy: boolean;
 }) {
+  const v = useVocab();
   const today = mxDay();
   const [alias, setAlias] = useState(initial.alias ?? "");
   const [amount, setAmount] = useState(initial.amount ?? "");
   const [day, setDay] = useState(initial.day ?? today);
   const [time, setTime] = useState(initial.time ?? nextHour());
-  const [concept, setConcept] = useState(initial.concept ?? "Consulta");
+  const [concept, setConcept] = useState(initial.concept ?? cap(v.visit));
   const [errors, setErrors] = useState<
     Partial<Record<keyof ChargeForm, string>>
   >({});
@@ -139,7 +143,7 @@ function CobrarForm({
     if (price && !initial.amount) setAmount((a) => a || pesosInput(price));
   }, [price, initial.amount]);
 
-  // Sugerencias de pacientes mientras escribe el nombre.
+  // Sugerencias de clientes mientras escribe el nombre.
   const q = useDebounced(alias.trim());
   const found = useApi(
     () =>
@@ -165,7 +169,7 @@ function CobrarForm({
   return (
     <View>
       <Field
-        label="Paciente"
+        label={cap(v.client)}
         value={alias}
         onChangeText={setAlias}
         autoCapitalize="words"
@@ -543,6 +547,7 @@ export default function Accion() {
     concept?: string;
     day?: string;
   }>();
+  const v = useVocab();
   const kind: Kind =
     p.kind === "recordar" ||
     p.kind === "asistencia" ||
@@ -576,7 +581,7 @@ export default function Accion() {
       contentContainerStyle={ui.pad}
       keyboardShouldPersistTaps="handled"
     >
-      <Stack.Screen options={{ title: TITLE[kind] }} />
+      <Stack.Screen options={{ title: titleFor(kind, v.client) }} />
       <Title
         sub={
           kind === "cobrar"
@@ -588,7 +593,7 @@ export default function Accion() {
                 : `Cita${subject}`
         }
       >
-        {TITLE[kind]}
+        {titleFor(kind, v.client)}
       </Title>
 
       {plan ? (
