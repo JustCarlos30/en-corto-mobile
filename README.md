@@ -23,13 +23,13 @@ La casa es el **chat con tu equipo**. Abajo hay cuatro lugares (Chat · Feed · 
 
 | Ruta | Qué hace |
 | --- | --- |
-| `login` | Teléfono → código por WhatsApp → sesión (siempre en oscuro). |
-| `alta` | Sesión `signup` como plática: En Corto se presenta y pide los datos uno por uno; El Banco pide la CLABE (dígito de control) → resumen → confirmar. Lógica en `src/lib/onboarding-chat.ts`. |
-| `bienvenida` | La plática sigue tras el alta: cuenta bancaria (estado real), Google Calendar y el alma. |
+| `login` | «Entrar con Google» → sesión (siempre en oscuro). |
+| `alta` | Sesión `signup`, un paso por pantalla: nombre, consultorio, precio, CLABE (dígito de control) y titular → «Revisa y activa». El avance se guarda en el teléfono sin la CLABE completa. Lógica en `src/lib/signup-steps.ts`. |
+| `bienvenida` | «Listo», una vez por cuenta tras el alta: estado de la CLABE, cobrar la primera consulta, Google Calendar e ir al chat. |
 | `(tabs)/chat` | Casa. El equipo arriba al centro (quién está trabajando); tocarlo abre `historial`. Aprobaciones dentro del chat; respuestas por eventos. |
 | `(tabs)/feed` | Lo que cae: pagos («¡Ya cayó!»), cobros enviados/vencidos/rechazados, recordatorios, pedidos y avisos de pacientes (`src/lib/feed.ts`). |
 | `(tabs)/finanzas` | Confirmado hoy / 7 días / este mes, pagados vs. por caer, barras de 7 días y pagos (`src/lib/finance.ts`). |
-| `(tabs)/mas` | Menú: por aprobar, agenda, pacientes, cobros, avisos, historial, equipo, alma, creación de contenido (próximamente), conectores, apariencia, perfil, ajustes, salir. |
+| `(tabs)/mas` | Menú: por aprobar, agenda, pacientes, cobros, avisos, historial, equipo, alma, conectores, apariencia, perfil, ajustes, salir. |
 | `historial` | Lo que ha hecho tu equipo: planes con sus pasos (cada uno con su agente) y pagos confirmados (`src/lib/team.ts`). |
 | `conectores` | Banco (CoDi/pey) y Google Calendar con su estado real; WhatsApp (informativo); Gmail y Drive «Próximamente». |
 | `apariencia` | Tema oscuro, claro o el del sistema; se guarda en el teléfono (`src/state/theme.tsx`). |
