@@ -1,5 +1,5 @@
 // Dictado al chat: lo que se reconoce se pega al texto que ya había y ella lo
-// revisa antes de mandar (nunca se envía solo). Aquí solo la lógica pura.
+// se manda cuando deja de hablar. Aquí solo la lógica pura.
 
 /** El texto del cuadro mientras dicta: lo que ya tenía + lo que va diciendo. */
 export function withDictation(base: string, heard: string): string {
@@ -29,4 +29,13 @@ export function dictationProblem(code: string): string | null {
     default:
       return "No pude escucharte. Intenta otra vez o escribe.";
   }
+}
+
+/**
+ * ¿Se manda solo al terminar el dictado? Sí cuando dejó de hablar y se oyó
+ * algo; no si ella paró el micrófono a mano (quiere revisarlo) ni si no se
+ * oyó nada.
+ */
+export function shouldAutoSend(heard: string, stoppedByHand: boolean): boolean {
+  return !stoppedByHand && heard.trim().length > 0;
 }

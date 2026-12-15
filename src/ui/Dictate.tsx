@@ -1,6 +1,7 @@
 // Botón de micrófono del chat: dictado con el reconocimiento de voz del
-// teléfono (es-MX). Lo que oye va apareciendo en el cuadro; ella lo revisa y lo
-// manda como texto normal. Si el teléfono no tiene reconocimiento (o en web
+// teléfono (es-MX). Lo que oye va apareciendo en el cuadro y, cuando deja de
+// hablar, se manda solo (es un mensaje al equipo: nada se hace sin su «sí»). Si
+// ella toca el micrófono para parar, no se manda: se queda para revisar. Si el teléfono no tiene reconocimiento (o en web
 // sin Web Speech), el botón no aparece.
 import {
   ExpoSpeechRecognitionModule,
@@ -8,7 +9,11 @@ import {
 } from "expo-speech-recognition";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
-import { dictationProblem, withDictation } from "../lib/dictation";
+import {
+  dictationProblem,
+  shouldAutoSend,
+  withDictation,
+} from "../lib/dictation";
 import { colors, themed } from "../theme/tokens";
 import { Icon } from "./Icon";
 import { NATIVE_DRIVER, useReducedMotion } from "./motion";
@@ -25,14 +30,20 @@ function available(): boolean {
 export function Dictate({
   text,
   onText,
+  onDone,
 }: {
   text: string;
   onText: (t: string) => void;
+  /** Dejó de hablar: lo dictado, listo para mandar. */
+  onDone?: (t: string) => void;
 }) {
   const [can] = useState(available);
   const [listening, setListening] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const base = useRef("");
+  // Lo último que se oyó en este dictado, y si ella lo paró a mano.
+  const heardText = useRef("");
+  const stopped = useRef(false);
   const reduce = useReducedMotion();
   const pulse = useRef(new Animated.Value(0)).current;
 
@@ -54,13 +65,21 @@ export function Dictate({
   }, [listening, reduce, pulse]);
 
   useSpeechRecognitionEvent("start", () => setListening(true));
-  useSpeechRecognitionEvent("end", () => setListening(false));
+  useSpeechRecognitionEvent("end", () => {
+    setListening(false);
+    const done = heardText.current;
+    heardText.current = "";
+    if (shouldAutoSend(done, stopped.current)) onDone?.(done);
+  });
   useSpeechRecognitionEvent("result", (e) => {
     const heard = e.results[0]?.transcript ?? "";
-    onText(withDictation(base.current, heard));
+    const next = withDictation(base.current, heard);
+    if (heard.trim()) heardText.current = next;
+    onText(next);
   });
   useSpeechRecognitionEvent("error", (e) => {
     setListening(false);
+    heardText.current = "";
     setProblem(dictationProblem(e.error));
   });
 
@@ -75,6 +94,7 @@ export function Dictate({
   async function toggle() {
     setProblem(null);
     if (listening) {
+      stopped.current = true;
       ExpoSpeechRecognitionModule.stop();
       return;
     }
@@ -85,6 +105,8 @@ export function Dictate({
         return;
       }
       base.current = text;
+      heardText.current = "";
+      stopped.current = false;
       ExpoSpeechRecognitionModule.start({
         lang: "es-MX",
         interimResults: true,
@@ -107,7 +129,7 @@ export function Dictate({
         onPress={toggle}
         accessibilityRole="button"
         accessibilityLabel={listening ? "Dejar de dictar" : "Dictar mensaje"}
-        accessibilityHint="Lo que digas se escribe en el cuadro; tú lo revisas y lo mandas"
+        accessibilityHint="Lo que digas se manda cuando dejas de hablar; toca otra vez para parar y revisarlo"
         accessibilityState={{ selected: listening }}
         style={({ pressed }) => [
           s.btn,

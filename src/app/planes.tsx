@@ -12,16 +12,7 @@ import { relativeAgo } from "../lib/format";
 import { planStatusLabel, sortPending } from "../lib/plans";
 import { useAppEvents } from "../state/events";
 import { colors, themed } from "../theme/tokens";
-import {
-  Card,
-  Chip,
-  Empty,
-  ErrorBox,
-  Loading,
-  Section,
-  Title,
-  ui,
-} from "../ui/kit";
+import { Card, Empty, ErrorBox, Loading, Title, ui } from "../ui/kit";
 import { PlanCard, StepLine } from "../ui/PlanCard";
 import { Text } from "../ui/Text";
 
@@ -86,11 +77,11 @@ export default function Planes() {
       <Title
         sub={
           count > 1
-            ? `Hay ${count} cosas por aprobar. Cada una se aprueba por separado.`
-            : "Revisa lo que propone tu equipo. Solo se hace lo que apruebes."
+            ? `${count} propuestas. Cada una se aprueba por separado.`
+            : "Lo que propone tu equipo y lo que piden tus clientes."
         }
       >
-        Tu equipo propone
+        Por aprobar
       </Title>
 
       {focused.data && focused.data.status !== "pending" ? (
@@ -104,7 +95,7 @@ export default function Planes() {
 
       {justDone ? (
         <Card style={s.result}>
-          <Text style={ui.strong}>Listo. Así quedó:</Text>
+          <Text style={ui.strong}>Hecho</Text>
           {justDone.steps.map((st) => (
             <StepLine key={st.n} step={st} />
           ))}
@@ -130,28 +121,30 @@ export default function Planes() {
         ))
       ) : (
         <Empty
-          title="No hay nada por aprobar."
-          text="Cuando tu equipo proponga algo, o un paciente pida cambiar su cita, lo verás aquí. Nada se hace sin tu sí."
+          title="Nada por aprobar."
+          text="Aquí llega lo que proponga tu equipo y los cambios de cita que pidan tus clientes."
         />
       )}
 
       {history.length ? (
-        <Section title="Recientes">
+        <View style={s.hist}>
+          <Text style={s.h2} accessibilityRole="header">
+            Ya resueltas
+          </Text>
           {history.map((p) => (
-            <Card key={p.id} style={s.histCard}>
+            <View key={p.id} style={s.histItem}>
               <View style={s.planHead}>
-                <Text style={ui.ink2}>{relativeAgo(p.createdAt)}</Text>
-                <Chip
-                  label={planStatusLabel(p, Date.now())}
-                  tone={p.status === "done" ? "ok" : "off"}
-                />
+                <Text style={s.histStatus}>
+                  {planStatusLabel(p, Date.now())}
+                </Text>
+                <Text style={s.histWhen}>{relativeAgo(p.createdAt)}</Text>
               </View>
               {p.steps.map((st) => (
                 <StepLine key={st.n} step={st} />
               ))}
-            </Card>
+            </View>
           ))}
-        </Section>
+        </View>
       ) : null}
     </ScrollView>
   );
@@ -165,6 +158,15 @@ const s = themed(() =>
       alignItems: "center",
     },
     result: { gap: 4, marginBottom: 12, borderColor: colors.accent },
-    histCard: { gap: 4 },
+    hist: { marginTop: 28 },
+    h2: { color: colors.ink, fontSize: 17, fontWeight: "700", marginBottom: 4 },
+    histItem: {
+      paddingVertical: 14,
+      borderTopWidth: 1,
+      borderTopColor: colors.line,
+      gap: 8,
+    },
+    histStatus: { color: colors.ink2, fontSize: 13, fontWeight: "600" },
+    histWhen: { color: colors.ink3, fontSize: 13 },
   }),
 );

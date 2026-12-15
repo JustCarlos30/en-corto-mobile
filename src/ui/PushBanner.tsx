@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { push, usePushBanner } from "../push";
 import { paidMoments, usePaidMoment } from "../state/paid";
 import { colors, radius, themed } from "../theme/tokens";
+import { Icon } from "./Icon";
 import { Text } from "./Text";
 
 export function PushBanner() {
@@ -53,7 +54,7 @@ export function PushBanner() {
           accessibilityLabel="Cerrar aviso"
           style={s.closeBtn}
         >
-          <Text style={s.close}>×</Text>
+          <Icon name="cerrar" size={18} color={colors.ink2} />
         </Pressable>
       </View>
     </View>
@@ -88,6 +89,5 @@ const s = themed(() =>
       justifyContent: "center",
       marginRight: -8,
     },
-    close: { color: colors.ink2, fontSize: 24, lineHeight: 26 },
   }),
 );

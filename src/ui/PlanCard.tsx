@@ -22,12 +22,14 @@ import {
   planOrigin,
   remainingMs,
   selectableSteps,
+  stepParts,
 } from "../lib/plans";
 import {
   FOLD_FROM,
   groupNote,
   groupSteps,
   groupTone,
+  STEP_ICON,
   stepCount,
   stepNote,
   stepTone,
@@ -68,10 +70,13 @@ function StepRow({
   // «Programado para HH:MM» ya lo dice la etapa: no se repite en el resultado.
   const result =
     step.result && !/^Programado para/.test(step.result) ? step.result : null;
+  const { title, detail } = stepParts(step.summary);
   return (
     <ProcessRow
       agent={child ? undefined : agentForStep(step).id}
-      text={step.summary}
+      icon={child ? STEP_ICON[step.kind] : undefined}
+      text={title}
+      detail={detail}
       note={stepNote(step, status, running)}
       tone={tone}
       last={last}
@@ -81,7 +86,7 @@ function StepRow({
             checked={pick.selected.has(step.n)}
             onToggle={() => pick.set([step.n], !pick.selected.has(step.n))}
             disabled={pick.disabled}
-            label={`Paso ${step.n}: ${step.summary}`}
+            label={`Paso ${step.n}: ${title}${detail ? `, ${detail}` : ""}`}
           />
         ) : undefined
       }
@@ -104,18 +109,21 @@ export function PlanSteps({
   plan,
   running,
   pick,
+  foldFrom = FOLD_FROM,
 }: {
   plan: Plan;
   /** Ya se aprobó y el worker lo está ejecutando. */
   running?: boolean;
   pick?: Pick;
+  /** Desde cuántos pasos iguales se pliegan (el resultado pliega desde dos). */
+  foldFrom?: number;
 }) {
   const groups = groupSteps(plan.steps);
   return (
     <View style={s.steps}>
       {groups.map((g, gi) => {
         const lastGroup = gi === groups.length - 1;
-        if (g.steps.length < FOLD_FROM)
+        if (g.steps.length < foldFrom)
           return g.steps.map((st, i) => (
             <StepRow
               key={st.n}
@@ -438,11 +446,13 @@ export function PlanCard({
 /** Cómo quedó un plan que ya no está por aprobar. */
 export function PlanSummary({ plan }: { plan: Plan }) {
   const title = planEndedTitle(plan, Date.now());
+  // El resultado va sobre el fondo, sin tarjeta: un título corto y los pasos
+  // con su marca; los repetidos, plegados («4 citas nuevas»).
   return (
-    <Card style={plan.status === "done" ? s.done : s.planCard}>
-      <Text style={ui.strong}>{title}</Text>
-      <PlanSteps plan={plan} />
-    </Card>
+    <View style={s.summary}>
+      <Text style={s.summaryTitle}>{title}</Text>
+      <PlanSteps plan={plan} foldFrom={2} />
+    </View>
   );
 }
 
@@ -516,6 +526,12 @@ const s = themed(() =>
     },
     missingTitle: { color: colors.ink, fontWeight: "600", fontSize: 15 },
     actions: { gap: 10, marginTop: 12 },
-    done: { gap: 4, marginBottom: 12 },
+    summary: {
+      marginBottom: 12,
+      paddingLeft: 12,
+      borderLeftWidth: 2,
+      borderLeftColor: colors.line,
+    },
+    summaryTitle: { color: colors.ink3, fontSize: 13, fontWeight: "600" },
   }),
 );

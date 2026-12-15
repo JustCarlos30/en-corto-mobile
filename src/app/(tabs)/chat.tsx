@@ -38,6 +38,7 @@ import { type ChatShortcut, chatShortcuts } from "../../lib/chat-shortcuts";
 import { formatDateTime } from "../../lib/format";
 import { messageText } from "../../lib/plans";
 import {
+  REACTION_ICON,
   REACTIONS,
   type Reaction,
   type TeamReaction,
@@ -135,9 +136,7 @@ function Bubble({
     : "Tu equipo no pudo con este mensaje.";
   const reactionLabel = [
     reactionMine ? `Tu reacción: ${reactionMine}` : null,
-    team
-      ? `${agentById(team.agent).name} reaccionó ${team.emoji}: ${team.label}`
-      : null,
+    team ? `${agentById(team.agent).name}: ${team.label}` : null,
   ]
     .filter(Boolean)
     .join(". ");
@@ -173,7 +172,11 @@ function Bubble({
                   hop={fresh ? 1 : 0}
                   background={colors.surface2}
                 />
-                <Text style={s.reactionEmoji}>{team.emoji}</Text>
+                <Icon
+                  name={REACTION_ICON[team.emoji].icon}
+                  size={14}
+                  color={colors.accentText}
+                />
               </View>
             </Pop>
           ) : null}
@@ -181,10 +184,14 @@ function Bubble({
             <Pressable
               onPress={() => onPick(reactionMine)}
               accessibilityRole="button"
-              accessibilityLabel={`Quitar tu reacción ${reactionMine}`}
+              accessibilityLabel={`Quitar tu reacción: ${REACTION_ICON[reactionMine].label}`}
               style={s.myReaction}
             >
-              <Text style={s.reactionEmoji}>{reactionMine}</Text>
+              <Icon
+                name={REACTION_ICON[reactionMine].icon}
+                size={14}
+                color={colors.ink}
+              />
             </Pressable>
           ) : null}
         </View>
@@ -200,7 +207,7 @@ function Bubble({
               key={r}
               onPress={() => onPick(r)}
               accessibilityRole="menuitem"
-              accessibilityLabel={`Reaccionar con ${r}`}
+              accessibilityLabel={REACTION_ICON[r].label}
               accessibilityState={{ selected: reactionMine === r }}
               style={({ pressed }) => [
                 s.pick,
@@ -208,7 +215,11 @@ function Bubble({
                 pressed && s.pickPressed,
               ]}
             >
-              <Text style={s.pickText}>{r}</Text>
+              <Icon
+                name={REACTION_ICON[r].icon}
+                size={20}
+                color={reactionMine === r ? colors.accentText : colors.ink2}
+              />
             </Pressable>
           ))}
         </View>
@@ -654,7 +665,15 @@ export default function Chat() {
           {...(Platform.OS === "web" ? ({ rows: 1 } as object) : {})}
           accessibilityLabel="Mensaje para tu equipo"
         />
-        <Dictate text={text} onText={setText} />
+        <Dictate
+          text={text}
+          onText={setText}
+          onDone={(said) => {
+            setText("");
+            setPicking(null);
+            void deliver(said.trim());
+          }}
+        />
         <Pressable
           onPress={send}
           disabled={!text.trim()}
@@ -720,7 +739,6 @@ const s = themed(() =>
       borderWidth: 1,
       borderColor: colors.line,
     },
-    reactionEmoji: { fontSize: 14, lineHeight: 18 },
     picker: {
       flexDirection: "row",
       gap: 2,
@@ -739,7 +757,6 @@ const s = themed(() =>
     },
     pickOn: { backgroundColor: colors.accentSoft },
     pickPressed: { backgroundColor: colors.surface2 },
-    pickText: { fontSize: 22, lineHeight: 28 },
     failRow: {
       alignSelf: "flex-end",
       flexDirection: "row",

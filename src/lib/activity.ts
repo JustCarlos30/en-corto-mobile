@@ -18,8 +18,8 @@ export type LiveState =
 
 export const LIVE_LABEL: Record<LiveState, string> = {
   "en-curso": "En curso",
-  "esperando-tu-si": "Esperando tu sí",
-  "esperando-al-banco": "Esperando al banco",
+  "esperando-tu-si": "Falta tu sí",
+  "esperando-al-banco": "Falta que el banco confirme",
   programado: "Programado",
   hecho: "Hecho",
   "no-se-pudo": "No se pudo",

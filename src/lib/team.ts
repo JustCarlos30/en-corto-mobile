@@ -99,13 +99,13 @@ const PLAN_TITLE: Record<Plan["status"], string> = {
   pending: "Por aprobar",
   done: "Aprobado",
   rejected: "Rechazado",
-  expired: "Venció o se reemplazó",
+  expired: "Venció",
 };
 
 const SOURCE: Record<Plan["source"], string> = {
-  assistant: "Lo propuso tu equipo",
-  app: "Lo armaste en la app",
-  patient: "Lo pidió un cliente",
+  assistant: "de tu equipo",
+  app: "tuyo, desde la app",
+  patient: "pedido de un cliente",
 };
 
 function stepTask(plan: Plan, st: PlanStep): HistoryTask {

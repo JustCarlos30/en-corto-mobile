@@ -13,8 +13,8 @@ import {
 import { type AgentId, agentById } from "../lib/agents";
 import type { StepTone } from "../lib/process";
 import { colors, themed } from "../theme/tokens";
-import { AgentAvatar } from "./AgentAvatar";
-import { Icon } from "./Icon";
+import { AgentBadge } from "./AgentBadge";
+import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 
 const TONE_WORD: Record<StepTone, string> = {
@@ -71,7 +71,9 @@ export function StateMark({ tone }: { tone: StepTone }) {
       accessible
       accessibilityLabel={TONE_WORD[tone]}
     >
-      {tone === "ok" ? <Text style={s.markOkText}>✓</Text> : null}
+      {tone === "ok" ? (
+        <Icon name="palomita" size={12} color={colors.accentText} />
+      ) : null}
       {tone === "live" ? <Pulse /> : null}
       {tone === "bad" ? <Text style={s.markBadText}>!</Text> : null}
       {tone === "off" ? <View style={s.dash} /> : null}
@@ -114,7 +116,7 @@ export function PickBox({
       {partial ? (
         <View style={s.boxDash} />
       ) : checked ? (
-        <Text style={s.boxMark}>✓</Text>
+        <Icon name="palomita" size={14} color={colors.accentInk} />
       ) : null}
     </Pressable>
   );
@@ -134,7 +136,9 @@ const NOTE_COLOR = (tone: StepTone | undefined) =>
  */
 export function ProcessRow({
   agent,
+  icon,
   text,
+  detail,
   note,
   tone,
   right,
@@ -142,7 +146,11 @@ export function ProcessRow({
   children,
 }: {
   agent?: AgentId;
+  /** Ícono del tipo de paso para un renglón hijo (en lugar del punto). */
+  icon?: IconName;
   text: ReactNode;
+  /** Segundo renglón, más tenue (la fecha, el importe). */
+  detail?: string | null;
   note?: string | null;
   tone?: StepTone;
   right?: ReactNode;
@@ -153,14 +161,27 @@ export function ProcessRow({
   return (
     <View style={s.row}>
       <View style={s.railCol}>
-        {agent ? <AgentAvatar id={agent} size={26} /> : <View style={s.node} />}
+        {agent ? (
+          <AgentBadge id={agent} />
+        ) : icon ? (
+          <Icon name={icon} size={16} color={colors.ink3} style={s.kind} />
+        ) : (
+          <View style={s.node} />
+        )}
         {last ? null : <View style={s.rail} />}
       </View>
       <View style={[s.body, !last && s.bodyGap]}>
-        {agent ? <Text style={s.who}>{agentById(agent).name}</Text> : null}
         {typeof text === "string" ? <Text style={s.text}>{text}</Text> : text}
-        {note ? (
-          <Text style={[s.note, { color: NOTE_COLOR(tone) }]}>{note}</Text>
+        {detail ? <Text style={s.detail}>{detail}</Text> : null}
+        {/* Primero qué se hace; abajo, quién y en qué va, en un renglón. */}
+        {agent || note ? (
+          <Text style={s.meta}>
+            {agent ? agentById(agent).name : null}
+            {agent && note ? " · " : null}
+            {note ? (
+              <Text style={{ color: NOTE_COLOR(tone) }}>{note}</Text>
+            ) : null}
+          </Text>
         ) : null}
         {children}
       </View>
@@ -231,7 +252,7 @@ export function Working({ agent, text }: { agent: AgentId; text: string }) {
       accessibilityLiveRegion="polite"
       accessibilityLabel={`${agentById(agent).name}: ${text}`}
     >
-      <AgentAvatar id={agent} size={26} background={colors.bg} />
+      <AgentBadge id={agent} />
       <Text style={s.workingText}>{text}</Text>
       <StateMark tone="live" />
     </View>
@@ -241,7 +262,7 @@ export function Working({ agent, text }: { agent: AgentId; text: string }) {
 const s = themed(() =>
   StyleSheet.create({
     row: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-    railCol: { width: 26, alignItems: "center", alignSelf: "stretch" },
+    railCol: { width: 28, alignItems: "center", alignSelf: "stretch" },
     rail: {
       flex: 1,
       width: 1,
@@ -258,13 +279,10 @@ const s = themed(() =>
     },
     body: { flex: 1, minWidth: 0 },
     bodyGap: { paddingBottom: 14 },
-    who: {
-      color: colors.ink3,
-      fontSize: 12,
-      fontWeight: "600",
-      marginBottom: 1,
-    },
+    meta: { color: colors.ink3, fontSize: 13, lineHeight: 18, marginTop: 2 },
     text: { color: colors.ink, fontSize: 15, lineHeight: 21, flexShrink: 1 },
+    detail: { color: colors.ink3, fontSize: 13, lineHeight: 18, marginTop: 1 },
+    kind: { marginTop: 3 },
     note: { fontSize: 13, lineHeight: 18, marginTop: 2 },
     fold: { flexDirection: "row", alignItems: "center", gap: 6 },
     chevOpen: { transform: [{ rotate: "90deg" }] },
@@ -279,8 +297,8 @@ const s = themed(() =>
       justifyContent: "center",
       marginTop: 2,
     },
-    markOk: { backgroundColor: colors.accent, borderColor: colors.accent },
-    markOkText: { color: colors.accentInk, fontWeight: "800", fontSize: 13 },
+    // Hecho: aro y palomita en lima, sin relleno (el relleno es de las casillas).
+    markOk: { borderColor: colors.accentText },
     markLive: { borderColor: colors.accentText },
     markBad: { borderColor: colors.danger },
     markBadText: { color: colors.danger, fontWeight: "800", fontSize: 13 },
@@ -293,9 +311,9 @@ const s = themed(() =>
       backgroundColor: colors.accentText,
     },
     box: {
-      width: 24,
-      height: 24,
-      borderRadius: 6,
+      width: 22,
+      height: 22,
+      borderRadius: 7,
       borderWidth: 1.5,
       borderColor: colors.ink3,
       alignItems: "center",
@@ -304,7 +322,6 @@ const s = themed(() =>
     },
     boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
     boxDisabled: { opacity: 0.35 },
-    boxMark: { color: colors.accentInk, fontWeight: "800", fontSize: 15 },
     boxDash: { width: 10, height: 2, backgroundColor: colors.accentInk },
     working: {
       flexDirection: "row",

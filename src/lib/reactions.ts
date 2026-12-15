@@ -10,6 +10,15 @@ import { replyTo, type ShownMessage } from "./chat-order";
 export const REACTIONS = ["👍", "❤️", "🙏", "😂", "✅"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
+/** Cada reacción se dibuja con un ícono propio (ui/Icon), no con el emoji. */
+export const REACTION_ICON = {
+  "👍": { icon: "pulgar", label: "Me gusta" },
+  "❤️": { icon: "corazon", label: "Me encanta" },
+  "🙏": { icon: "gracias", label: "Gracias" },
+  "😂": { icon: "risa", label: "Me dio risa" },
+  "✅": { icon: "hecho", label: "Hecho" },
+} as const satisfies Record<Reaction, { icon: string; label: string }>;
+
 export const REACTIONS_KEY = "en-corto.reacciones";
 /** Cuántas se guardan como máximo (las más viejas se olvidan; el llavero del teléfono guarda poco). */
 export const REACTIONS_MAX = 60;

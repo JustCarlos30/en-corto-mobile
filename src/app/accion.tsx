@@ -36,6 +36,7 @@ import {
   remindStep,
 } from "../lib/quick-actions";
 import { colors, themed } from "../theme/tokens";
+import { Icon } from "../ui/Icon";
 import {
   Button,
   Card,
@@ -90,23 +91,25 @@ function DayPicker({
     <View>
       <Text style={s.label}>Día</Text>
       <View style={s.dayRow}>
-        <Button
-          label="‹"
-          kind="secondary"
-          compact
-          hint="Día anterior"
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Día anterior"
           onPress={() => onChange(shiftDay(day, -1))}
-        />
+          style={({ pressed }) => [s.dayBtn, pressed && s.dayBtnPressed]}
+        >
+          <Icon name="chevron-izq" size={20} color={colors.ink} />
+        </Pressable>
         <Text style={s.dayText} accessibilityLiveRegion="polite">
           {dayTitle(day, today)} · {dayLabel(day)}
         </Text>
-        <Button
-          label="›"
-          kind="secondary"
-          compact
-          hint="Día siguiente"
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Día siguiente"
           onPress={() => onChange(shiftDay(day, 1))}
-        />
+          style={({ pressed }) => [s.dayBtn, pressed && s.dayBtnPressed]}
+        >
+          <Icon name="chevron" size={20} color={colors.ink} />
+        </Pressable>
       </View>
       {error ? <Text style={s.fieldError}>{error}</Text> : null}
     </View>
@@ -658,6 +661,16 @@ const s = themed(() =>
       fontWeight: "600",
       marginBottom: 6,
     },
+    dayBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    dayBtnPressed: { backgroundColor: colors.surface },
     dayRow: {
       flexDirection: "row",
       alignItems: "center",

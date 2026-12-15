@@ -71,11 +71,11 @@ export interface PlanOrigin {
 export function planOrigin(plan: Plan): PlanOrigin {
   switch (plan.source) {
     case "patient":
-      return { label: "Pedido de tu cliente", patientRequest: true };
+      return { label: "Pedido de un cliente", patientRequest: true };
     case "app":
-      return { label: "Lo armaste en la app", patientRequest: false };
+      return { label: "Tuyo, desde la app", patientRequest: false };
     default:
-      return { label: "Lo propuso En Corto", patientRequest: false };
+      return { label: "De tu equipo", patientRequest: false };
   }
 }
 
@@ -139,8 +139,18 @@ export function plainText(text: string): string {
 const EMOJI =
   /[0-9#*]\uFE0F?\u20E3|[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u2139]|\uFE0F|\u200D/gu;
 
+/**
+ * Un paso en dos partes: lo que hace y el detalle («Agendar Cita Carla» y
+ * «mar 15 de dic, 14:00»). El servidor los separa con « · ».
+ */
+export function stepParts(summary: string): { title: string; detail: string } {
+  const [title = "", ...rest] = plainText(summary).split(" · ");
+  return { title: title.trim(), detail: rest.join(" · ").trim() };
+}
+
 /** ¿La línea es parte de la lista para WhatsApp («1️⃣ …», «ℹ️ …», «👉 ¿Lo hago?»)? */
-const LIST_LINE = /^\s*(?:[0-9#*]\uFE0F?\u20E3|\u2139|\u{1F449})/u;
+const LIST_LINE =
+  /^\s*(?:[0-9#*]\uFE0F?\u20E3|[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]|\u2139|Para elegir solo algunos)/u;
 
 /**
  * El texto de un mensaje del equipo. Si trae una propuesta, los pasos y el
@@ -193,11 +203,11 @@ export function planEndedTitle(
   plan: { status: string; expiresAt: string },
   now: number,
 ): string {
-  if (plan.status === "done") return "Listo. Así quedó:";
-  if (plan.status === "rejected") return "Lo rechazaste. No se hizo nada.";
+  if (plan.status === "done") return "Hecho";
+  if (plan.status === "rejected") return "Lo rechazaste · no se hizo nada";
   return Date.parse(plan.expiresAt) > now
-    ? "Lo reemplazó algo más nuevo. No se hizo nada."
-    : "Venció. No se hizo nada.";
+    ? "Lo reemplazó algo más nuevo · no se hizo nada"
+    : "Venció · no se hizo nada";
 }
 
 /** Etiqueta corta del estado de un plan, con «Reemplazado» cuando lo fue. */

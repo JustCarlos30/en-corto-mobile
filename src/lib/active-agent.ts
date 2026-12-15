@@ -64,16 +64,18 @@ export function shouldRotate(list: readonly ActiveAgent[]): boolean {
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+// Lo por aprobar todavía no pasó: se dice en propuesta, nunca en pasado.
 const PROPOSES: Record<AgentId, (n: number) => string> = {
   "en-corto": (n) =>
-    `En Corto armó ${plural(n, "cobro o mensaje", "cobros o mensajes")}`,
+    `En Corto propone ${plural(n, "cobro o mensaje", "cobros o mensajes")}`,
   agenda: (n) =>
-    `La Agenda acomodó ${plural(n, "cambio", "cambios")} en tu día`,
+    `La Agenda propone ${plural(n, "cambio", "cambios")} en tu agenda`,
   recordatorio: (n) =>
-    `El Recordatorio tiene ${plural(n, "recordatorio listo", "recordatorios listos")}`,
-  memoria: (n) => `Memoria quiere guardar ${plural(n, "dato", "datos")}`,
-  quien: (n) => `Quién es quién encontró ${plural(n, "persona", "personas")}`,
-  banco: (n) => `El Banco tiene ${plural(n, "cosa", "cosas")}`,
+    `El Recordatorio propone ${plural(n, "recordatorio", "recordatorios")}`,
+  memoria: (n) => `Memoria propone guardar ${plural(n, "dato", "datos")}`,
+  quien: (n) =>
+    `Quién es quién propone registrar ${plural(n, "persona", "personas")}`,
+  banco: (n) => `El Banco propone ${plural(n, "cosa", "cosas")}`,
 };
 
 /** La línea, en su voz, debajo del agente al centro. */
@@ -84,9 +86,9 @@ export function agentVoice(a: ActiveAgent): string {
     case "cobro":
       return "El Banco confirmó un pago: ¡Ya cayó!";
     case "propone":
-      return `${PROPOSES[a.id](a.pending)} · por aprobar`;
+      return PROPOSES[a.id](a.pending);
     default:
-      return "Tu equipo está listo. Toca para ver su actividad.";
+      return "Tu equipo está listo";
   }
 }
 

@@ -4,9 +4,10 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, View } from "react-native";
 import { type AgentId, agentById } from "../lib/agents";
-import { colors, radius, themed } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { LiveAgent } from "./LiveAgent";
 import { NATIVE_DRIVER, useReducedMotion } from "./motion";
+import { Text } from "./Text";
 
 export function TypingDots({ color }: { color?: string }) {
   const reduce = useReducedMotion();
@@ -64,10 +65,9 @@ export function TypingBubble({ agent = "en-corto" }: { agent?: AgentId }) {
       accessibilityLabel={`${name} está escribiendo`}
       accessibilityLiveRegion="polite"
     >
-      <LiveAgent id={agent} size={30} motion="working" background={colors.bg} />
-      <View style={s.bubble}>
-        <TypingDots />
-      </View>
+      <LiveAgent id={agent} size={24} motion="working" background={colors.bg} />
+      <Text style={s.label}>{name} está escribiendo</Text>
+      <TypingDots color={colors.accentText} />
     </View>
   );
 }
@@ -76,24 +76,16 @@ const s = themed(() =>
   StyleSheet.create({
     row: {
       flexDirection: "row",
-      alignItems: "flex-end",
+      alignItems: "center",
       gap: 8,
-      paddingVertical: 4,
+      paddingVertical: 8,
     },
-    bubble: {
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
-      borderRadius: radius.bubble,
-      borderBottomLeftRadius: 3,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-    },
-    dots: { flexDirection: "row", gap: 5, alignItems: "center", height: 10 },
+    label: { color: colors.ink3, fontSize: 14 },
+    dots: { flexDirection: "row", gap: 4, alignItems: "center", height: 10 },
     dot: {
-      width: 7,
-      height: 7,
-      borderRadius: 4,
+      width: 5,
+      height: 5,
+      borderRadius: 3,
       backgroundColor: colors.ink2,
     },
   }),

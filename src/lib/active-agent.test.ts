@@ -42,7 +42,7 @@ describe("el agente al centro", () => {
     expect(shouldRotate(list)).toBe(true);
     expect(othersHint(list)).toBe("+1");
     expect(agentVoice(list[1] as (typeof list)[number])).toBe(
-      "El Recordatorio tiene 2 recordatorios listos · por aprobar",
+      "El Recordatorio propone 2 recordatorios",
     );
   });
 
