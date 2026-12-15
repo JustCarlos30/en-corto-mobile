@@ -9,7 +9,7 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, type StyleProp, type ViewStyle } from "react-native";
 import type { AgentId } from "../lib/agents";
-import { AgentAvatar, type FaceName } from "./AgentAvatar";
+import { AgentAvatar, type FaceName, type PaletteName } from "./AgentAvatar";
 import { NATIVE_DRIVER, useReducedMotion } from "./motion";
 
 export type AgentMotion = "idle" | "working" | "still";
@@ -95,6 +95,7 @@ export function LiveAgent({
   hop = 0,
   paused = false,
   mood,
+  palette,
   background,
   style,
 }: {
@@ -105,6 +106,7 @@ export function LiveAgent({
   hop?: number;
   paused?: boolean;
   mood?: FaceName;
+  palette?: PaletteName;
   background?: string;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -172,7 +174,13 @@ export function LiveAgent({
   return (
     <Animated.View style={[style, hopStyle]}>
       <Animated.View style={body}>
-        <AgentAvatar id={id} size={size} mood={mood} background={background} />
+        <AgentAvatar
+          id={id}
+          size={size}
+          mood={mood}
+          palette={palette}
+          background={background}
+        />
       </Animated.View>
     </Animated.View>
   );

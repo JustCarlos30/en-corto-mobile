@@ -72,6 +72,7 @@ function AppStack({ status }: { status: AuthStatus }) {
       <Stack screenOptions={{ ...header(), headerShown: false }}>
         <Stack.Protected guard={status === "anonymous"}>
           <Stack.Screen name="login" />
+          <Stack.Screen name="intro" options={{ animation: "fade" }} />
         </Stack.Protected>
         <Stack.Protected guard={status === "signup"}>
           <Stack.Screen name="alta" />
