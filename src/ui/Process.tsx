@@ -13,7 +13,7 @@ import {
 import { type AgentId, agentById } from "../lib/agents";
 import type { StepTone } from "../lib/process";
 import { colors, themed } from "../theme/tokens";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentBadge } from "./AgentBadge";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 
@@ -176,7 +176,7 @@ export function ProcessRow({
     <View style={s.row}>
       <View style={s.railCol}>
         {agent ? (
-          <AgentAvatar id={agent} size={26} />
+          <AgentBadge id={agent} />
         ) : icon ? (
           <Icon name={icon} size={16} color={colors.ink3} style={s.kind} />
         ) : (
@@ -185,11 +185,17 @@ export function ProcessRow({
         {last ? null : <View style={s.rail} />}
       </View>
       <View style={[s.body, !last && s.bodyGap]}>
-        {agent ? <Text style={s.who}>{agentById(agent).name}</Text> : null}
         {typeof text === "string" ? <Text style={s.text}>{text}</Text> : text}
         {detail ? <Text style={s.detail}>{detail}</Text> : null}
-        {note ? (
-          <Text style={[s.note, { color: NOTE_COLOR(tone) }]}>{note}</Text>
+        {/* Primero qué se hace; abajo, quién y en qué va, en un renglón. */}
+        {agent || note ? (
+          <Text style={s.meta}>
+            {agent ? agentById(agent).name : null}
+            {agent && note ? " · " : null}
+            {note ? (
+              <Text style={{ color: NOTE_COLOR(tone) }}>{note}</Text>
+            ) : null}
+          </Text>
         ) : null}
         {children}
       </View>
@@ -260,7 +266,7 @@ export function Working({ agent, text }: { agent: AgentId; text: string }) {
       accessibilityLiveRegion="polite"
       accessibilityLabel={`${agentById(agent).name}: ${text}`}
     >
-      <AgentAvatar id={agent} size={26} background={colors.bg} />
+      <AgentBadge id={agent} />
       <Text style={s.workingText}>{text}</Text>
       <StateMark tone="live" />
     </View>
@@ -270,7 +276,7 @@ export function Working({ agent, text }: { agent: AgentId; text: string }) {
 const s = themed(() =>
   StyleSheet.create({
     row: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
-    railCol: { width: 26, alignItems: "center", alignSelf: "stretch" },
+    railCol: { width: 28, alignItems: "center", alignSelf: "stretch" },
     rail: {
       flex: 1,
       width: 1,
@@ -287,12 +293,7 @@ const s = themed(() =>
     },
     body: { flex: 1, minWidth: 0 },
     bodyGap: { paddingBottom: 14 },
-    who: {
-      color: colors.ink3,
-      fontSize: 12,
-      fontWeight: "600",
-      marginBottom: 1,
-    },
+    meta: { color: colors.ink3, fontSize: 13, lineHeight: 18, marginTop: 2 },
     text: { color: colors.ink, fontSize: 15, lineHeight: 21, flexShrink: 1 },
     detail: { color: colors.ink3, fontSize: 13, lineHeight: 18, marginTop: 1 },
     kind: { marginTop: 3 },

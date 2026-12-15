@@ -120,12 +120,12 @@ describe("varios planes pendientes", () => {
 
   it("marca el pedido del paciente aparte", () => {
     expect(planOrigin(early)).toEqual({
-      label: "Pedido de tu cliente",
+      label: "Pedido de un cliente",
       patientRequest: true,
     });
     expect(planOrigin(mine).patientRequest).toBe(false);
     expect(planOrigin({ ...mine, source: "assistant" }).label).toBe(
-      "Lo propuso En Corto",
+      "De tu equipo",
     );
   });
 

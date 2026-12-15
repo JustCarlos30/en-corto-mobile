@@ -71,11 +71,11 @@ export interface PlanOrigin {
 export function planOrigin(plan: Plan): PlanOrigin {
   switch (plan.source) {
     case "patient":
-      return { label: "Pedido de tu cliente", patientRequest: true };
+      return { label: "Pedido de un cliente", patientRequest: true };
     case "app":
-      return { label: "Lo armaste en la app", patientRequest: false };
+      return { label: "Tuyo, desde la app", patientRequest: false };
     default:
-      return { label: "Lo propuso En Corto", patientRequest: false };
+      return { label: "De tu equipo", patientRequest: false };
   }
 }
 

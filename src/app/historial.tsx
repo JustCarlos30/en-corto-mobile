@@ -5,12 +5,13 @@
 // agente que lo propuso y cómo quedó) y cada pago que confirmó El Banco, lo más
 // reciente primero. Sale de /plans, /charges y /payments: el backend no tiene
 // un historial de tareas aparte (lib/team.ts).
-import { router, useIsFocused } from "expo-router";
+import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -35,22 +36,16 @@ import {
 } from "../lib/team";
 import { useTeamLive } from "../state/team-live";
 import { colors, radius, themed } from "../theme/tokens";
-import { AgentAvatar } from "../ui/AgentAvatar";
+import { AgentBadge } from "../ui/AgentBadge";
+import { Icon } from "../ui/Icon";
 import { Empty, ErrorBox, Loading, Title, ui } from "../ui/kit";
-import { LiveAgent } from "../ui/LiveAgent";
 import { ProcessRow } from "../ui/Process";
 import { Text } from "../ui/Text";
 
-const LIVE_TONE: Record<LiveState, "ok" | "wait" | "bad" | "off"> = {
-  "en-curso": "wait",
-  "esperando-tu-si": "wait",
-  "esperando-al-banco": "wait",
-  programado: "off",
-  hecho: "ok",
-  "no-se-pudo": "bad",
-};
+/** Lo que te toca a ti va en lima; lo demás, tenue. */
+const NEEDS_YOU: readonly LiveState[] = ["esperando-tu-si"];
 
-function LiveRow({ item, paused }: { item: LiveItem; paused: boolean }) {
+function LiveRow({ item }: { item: LiveItem }) {
   const open = () => {
     if (item.chargeId) router.push(`/cobro/${item.chargeId}`);
     else if (item.planId)
@@ -58,28 +53,34 @@ function LiveRow({ item, paused }: { item: LiveItem; paused: boolean }) {
     else router.navigate("/chat");
   };
   const name = agentById(item.agent).name;
+  const state = LIVE_LABEL[item.state];
+  const mine = NEEDS_YOU.includes(item.state);
   return (
     <Pressable
       onPress={open}
       accessibilityRole="button"
-      accessibilityLabel={`${name}: ${item.text}. ${LIVE_LABEL[item.state]}`}
+      accessibilityLabel={`${item.text}. ${name}. ${state}`}
       style={({ pressed }) => [s.live, pressed && s.livePressed]}
     >
-      <LiveAgent
-        id={item.agent}
-        size={34}
-        motion={item.state === "en-curso" ? "working" : "idle"}
-        paused={paused}
-      />
+      <AgentBadge id={item.agent} />
       <View style={ui.grow}>
-        <Text style={s.agent}>{name}</Text>
         <Text style={s.taskText}>{item.text}</Text>
-        <Text
-          style={[s.liveNote, LIVE_TONE[item.state] === "bad" && s.liveBad]}
-        >
-          {LIVE_LABEL[item.state]}
+        <Text style={s.liveMeta}>
+          {name} ·{" "}
+          <Text
+            style={
+              item.state === "no-se-pudo"
+                ? s.liveBad
+                : mine
+                  ? s.liveMine
+                  : undefined
+            }
+          >
+            {state}
+          </Text>
         </Text>
       </View>
+      <Icon name="chevron" size={16} color={colors.ink3} style={s.chev} />
     </Pressable>
   );
 }
@@ -112,7 +113,15 @@ function Entry({ e, now }: { e: HistoryEntry; now: Date }) {
       style={({ pressed }) => [s.entry, pressed && s.entryPressed]}
     >
       <View style={s.entryHead}>
-        <Text style={s.entryTitle}>{e.title}</Text>
+        <Text style={s.entryTitle}>
+          {e.title.split(" · ")[0]}
+          {e.title.includes(" · ") ? (
+            <Text style={s.entryFrom}>
+              {" · "}
+              {e.title.split(" · ").slice(1).join(" · ")}
+            </Text>
+          ) : null}
+        </Text>
         <Text style={s.when}>{relativeAgo(e.at, now)}</Text>
       </View>
       {e.tasks.map((t, i) => {
@@ -139,7 +148,6 @@ export default function Historial() {
   const data = useActivity({ from });
   const [agent, setAgent] = useState<AgentId | null>(null);
   const { answering } = useTeamLive();
-  const focused = useIsFocused();
   const live = useMemo(
     () =>
       runningNow({
@@ -161,55 +169,66 @@ export default function Historial() {
         .filter((e) => e.tasks.length > 0)
     : history;
 
+  const withWork = TEAM_ORDER.filter((id) => (counts[id] ?? 0) > 0);
   const header = (
     <View>
-      <Title sub="Lo que tu equipo está haciendo ahora y todo lo que ha hecho.">
-        Actividad del equipo
+      <Title sub="Lo que tu equipo hace ahora y lo que ya hizo.">
+        Actividad
       </Title>
       <Text style={s.h2} accessibilityRole="header">
-        Ahora mismo
+        Ahora
       </Text>
       {data.data ? (
         live.length > 0 ? (
-          <View style={s.liveList}>
+          <View>
             {live.map((it) => (
-              <LiveRow key={it.key} item={it} paused={!focused} />
+              <LiveRow key={it.key} item={it} />
             ))}
           </View>
         ) : (
-          <Text style={s.calm}>
-            Nada corriendo ni esperando. Cuando le pidas algo, aquí lo ves.
-          </Text>
+          <Text style={s.calm}>Nada en curso ni esperando tu sí.</Text>
         )
       ) : null}
       <Text style={[s.h2, s.h2Gap]} accessibilityRole="header">
-        Lo que ha hecho
+        Ya hecho
       </Text>
-      <View style={s.team} accessibilityRole="tablist">
-        {TEAM_ORDER.map((id) => {
-          const on = agent === id;
-          const name = agentById(id).name;
-          const n = counts[id] ?? 0;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => setAgent(on ? null : id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={`${name}: ${n} hechas. ${on ? "Quitar filtro" : "Ver solo lo suyo"}`}
-              style={[s.member, on && s.memberOn]}
-            >
-              <AgentAvatar id={id} size={22} background={colors.bg} />
-              <Text style={[s.memberName, on && s.memberNameOn]}>{name}</Text>
-              <Text style={s.memberCount}>{n}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {agent ? (
-        <Text style={s.filtering}>
-          Solo lo de {agentById(agent).name}. Tócalo otra vez para ver todo.
-        </Text>
+      {withWork.length > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.team}
+          accessibilityRole="tablist"
+        >
+          <Pressable
+            onPress={() => setAgent(null)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: agent === null }}
+            accessibilityLabel="Todo el equipo"
+            style={[s.member, agent === null && s.memberOn]}
+          >
+            <Text style={[s.memberName, agent === null && s.memberNameOn]}>
+              Todos
+            </Text>
+          </Pressable>
+          {withWork.map((id) => {
+            const on = agent === id;
+            const name = agentById(id).name;
+            const n = counts[id] ?? 0;
+            return (
+              <Pressable
+                key={id}
+                onPress={() => setAgent(on ? null : id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${name}: ${n} hechas`}
+                style={[s.member, on && s.memberOn]}
+              >
+                <Text style={[s.memberName, on && s.memberNameOn]}>{name}</Text>
+                <Text style={s.memberCount}>{n}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       ) : null}
     </View>
   );
@@ -228,17 +247,15 @@ export default function Historial() {
             <ErrorBox message={data.error} onRetry={() => data.reload()} />
           ) : (
             <Empty
-              title="Tu equipo todavía no ha hecho nada."
-              text="Escríbele en el chat: lo que proponga y apruebes queda aquí."
+              title="Todavía no hay nada hecho."
+              text="Lo que apruebes en el chat queda aquí."
             />
           )
         }
         ListFooterComponent={
           data.data ? (
             <Text style={s.foot}>
-              Sale de los planes (lo que tu equipo propuso y tú decidiste) y de
-              los pagos confirmados de los últimos 90 días. La hora es la del
-              plan: el servidor no guarda la hora de cada paso.
+              Últimos 90 días. La hora es la de la propuesta completa.
             </Text>
           ) : undefined
         }
@@ -259,47 +276,45 @@ const s = themed(() =>
   StyleSheet.create({
     h2: {
       color: colors.ink,
-      fontSize: 18,
+      fontSize: 17,
       fontWeight: "700",
-      marginBottom: 10,
+      marginBottom: 4,
     },
     h2Gap: { marginTop: 24 },
-    liveList: {
-      borderRadius: radius.surface,
-      borderWidth: 1,
-      borderColor: colors.line,
-      backgroundColor: colors.surface,
-      overflow: "hidden",
-    },
     live: {
       flexDirection: "row",
       alignItems: "flex-start",
       gap: 12,
-      minHeight: 64,
-      paddingVertical: 10,
-      paddingHorizontal: 12,
+      paddingVertical: 12,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
     },
-    liveNote: { color: colors.accentText, fontSize: 13, marginTop: 2 },
+    liveMeta: {
+      color: colors.ink3,
+      fontSize: 13,
+      lineHeight: 18,
+      marginTop: 2,
+    },
+    liveMine: { color: colors.accentText, fontWeight: "600" },
     liveBad: { color: colors.danger },
-    livePressed: { backgroundColor: colors.surface2 },
+    livePressed: { backgroundColor: colors.surface },
+    chev: { marginTop: 4 },
     calm: { color: colors.ink3, fontSize: 14, lineHeight: 20 },
     // Filtro por agente: pastillas del mismo alto, cara chica, nombre y cuenta.
-    team: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+    team: { gap: 8, paddingBottom: 4 },
     member: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 8,
-      minHeight: 40,
-      paddingHorizontal: 12,
+      gap: 6,
+      minHeight: 36,
+      paddingHorizontal: 14,
       borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: colors.line,
     },
-    memberOn: { borderColor: colors.ink2, backgroundColor: colors.surface },
+    memberOn: { borderColor: colors.ink, backgroundColor: colors.surface },
     memberName: { color: colors.ink2, fontSize: 14 },
-    memberNameOn: { color: colors.ink },
+    memberNameOn: { color: colors.ink, fontWeight: "600" },
     memberCount: {
       color: colors.ink3,
       fontSize: 13,
@@ -320,6 +335,7 @@ const s = themed(() =>
       gap: 8,
       marginBottom: 12,
     },
+    entryFrom: { color: colors.ink3, fontWeight: "400" },
     entryTitle: {
       color: colors.ink2,
       fontSize: 13,
