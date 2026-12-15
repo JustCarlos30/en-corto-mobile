@@ -213,7 +213,10 @@ function Bubble({
 
       {own && failed ? (
         <View style={s.failRow}>
-          <Text style={s.failText} accessibilityLiveRegion="polite">
+          <Text
+            style={[s.failText, retried && s.failDone]}
+            accessibilityLiveRegion="polite"
+          >
             {retried ? "Lo volviste a mandar abajo." : failLine}
           </Text>
           {retried ? null : (
@@ -537,15 +540,18 @@ export default function Chat() {
     else if (c.href) router.push(c.href as never);
   }
 
+  const empty = !loading && messages.length === 0 && !error;
   const suggestions = chatShortcuts({
     pending: pendingCount,
     noClients,
     typing: text.trim().length > 0,
-    dismissed,
+    // El aviso de chat vacío ya trae «Agrega a tu primer…»: no se repite abajo.
+    dismissed:
+      empty && noClients
+        ? new Set([...dismissed, "primer-cliente"])
+        : dismissed,
     vocab: v,
   });
-
-  const empty = !loading && messages.length === 0 && !error;
 
   return (
     <KeyboardAvoidingView
@@ -744,6 +750,7 @@ const s = themed(() =>
       maxWidth: "92%",
     },
     failText: { color: colors.danger, fontSize: 13, flexShrink: 1 },
+    failDone: { color: colors.ink3 },
     retry: {
       flexDirection: "row",
       alignItems: "center",
