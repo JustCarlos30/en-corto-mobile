@@ -163,7 +163,7 @@ export default function Alta() {
           Tu alta en En Corto
         </Text>
         <Button
-          label="Usar otro número"
+          label="Usar otra cuenta"
           kind="ghost"
           compact
           onPress={logout}
