@@ -3,12 +3,12 @@ import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { api } from "../../api/client";
 import { call } from "../../api/errors";
-import type { Charge } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
+import { dayLabel, daySummary, dayTitle, shiftDay } from "../../lib/agenda";
 import { formatMoney, mxDay } from "../../lib/format";
 import { useAppEvents, useEventsStatus } from "../../state/events";
 import { colors, radius } from "../../theme/tokens";
-import { Card, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
+import { Button, Card, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
 import { ChargeRow } from "../../ui/rows";
 
 const PLAN_AND_CHARGE_EVENTS = [
@@ -18,29 +18,11 @@ const PLAN_AND_CHARGE_EVENTS = [
   "plan.updated",
 ] as const;
 
-const LONG_DAYS = [
-  "domingo",
-  "lunes",
-  "martes",
-  "miércoles",
-  "jueves",
-  "viernes",
-  "sábado",
-];
-
-function summary(items: Charge[]) {
-  const counted = items.filter((c) => c.status !== "cancelled");
-  // Solo `verified` cuenta como confirmado: lo dice el banco, no la app.
-  const paid = counted.filter((c) => c.status === "verified");
-  return {
-    paid: paid.length,
-    total: counted.length,
-    confirmedMinor: paid.reduce((sum, c) => sum + c.amountMinor, 0),
-  };
-}
-
 export default function Hoy() {
-  const day = mxDay();
+  // Sin elegir otro día siempre es hoy (también cuando cambia la fecha).
+  const [picked, setPicked] = useState<string | null>(null);
+  const today = mxDay();
+  const day = picked ?? today;
   const agenda = useApi(
     () => call(api.GET("/agenda", { params: { query: { day } } })),
     [day],
@@ -63,29 +45,27 @@ export default function Hoy() {
       void reloadPlans({ silent: true });
     }, [reloadPlans]),
   );
-  const [toast, setToast] = useState<string | null>(null);
 
+  // El «¡Ya cayó!» a pantalla completa lo muestra ui/YaCayo; aquí solo se recarga.
   useAppEvents(PLAN_AND_CHARGE_EVENTS, (e) => {
-    if (e.type === "payment.verified" && "alias" in e.data) {
-      setToast(
-        `¡Ya cayó! ${e.data.alias} pagó ${formatMoney(e.data.amountMinor)}.`,
-      );
-    }
     const plan = e.type === "plan.created" || e.type === "plan.updated";
     if (!plan) void agenda.reload({ silent: true });
     if (plan || e.type === "reset") void plans.reload({ silent: true });
   });
 
-  const items = agenda.data?.items ?? [];
-  const sum = summary(items);
+  // Al cambiar de día, lo del día anterior no se muestra mientras carga el nuevo.
+  const current = agenda.data?.day === day ? agenda.data : undefined;
+  const items = current?.items ?? [];
+  const sum = daySummary(items);
   const pendingPlans = plans.data?.items.length ?? 0;
-  const weekday = LONG_DAYS[new Date(`${day}T12:00:00-06:00`).getUTCDay()];
+  const isToday = day === today;
+  const go = (d: string) => setPicked(d === today ? null : d);
 
   const header = (
     <View>
       <View style={s.head}>
         <Text style={s.title} accessibilityRole="header">
-          Hoy
+          {dayTitle(day, today)}
         </Text>
         <Text
           style={s.live}
@@ -96,9 +76,37 @@ export default function Hoy() {
           {live === "open" ? "● En vivo" : "○ Reconectando"}
         </Text>
       </View>
-      <Text style={s.date}>{weekday}</Text>
+      <Text style={s.date}>{dayLabel(day)}</Text>
 
-      {agenda.data ? (
+      <View style={s.nav}>
+        <Button
+          label="‹ Anterior"
+          kind="secondary"
+          compact
+          hint="Ver el día anterior"
+          onPress={() => go(shiftDay(day, -1))}
+          style={s.navBtn}
+        />
+        <Button
+          label="Hoy"
+          kind={isToday ? "ghost" : "secondary"}
+          compact
+          disabled={isToday}
+          hint="Volver a hoy"
+          onPress={() => setPicked(null)}
+          style={s.navToday}
+        />
+        <Button
+          label="Siguiente ›"
+          kind="secondary"
+          compact
+          hint="Ver el día siguiente"
+          onPress={() => go(shiftDay(day, 1))}
+          style={s.navBtn}
+        />
+      </View>
+
+      {current ? (
         <View
           style={s.summary}
           accessible
@@ -116,18 +124,6 @@ export default function Hoy() {
         </View>
       ) : null}
 
-      {toast ? (
-        <Card
-          style={s.toast}
-          onPress={() => setToast(null)}
-          label={`${toast} Toca para cerrar.`}
-        >
-          <Text style={s.toastText} accessibilityLiveRegion="assertive">
-            {toast}
-          </Text>
-        </Card>
-      ) : null}
-
       {pendingPlans > 0 ? (
         <Card
           style={s.plan}
@@ -141,8 +137,22 @@ export default function Hoy() {
         </Card>
       ) : null}
 
-      {agenda.error && agenda.data ? <ErrorBox message={agenda.error} /> : null}
-      <Text style={s.listTitle}>Citas y cobros</Text>
+      {agenda.error && current ? <ErrorBox message={agenda.error} /> : null}
+      <View style={s.listHead}>
+        <Text style={s.listTitle}>Citas y cobros</Text>
+        <Button
+          label="Nueva cita"
+          kind="secondary"
+          compact
+          hint="Agendar y cobrar sin escribirle al asistente"
+          onPress={() =>
+            router.push({
+              pathname: "/accion",
+              params: { kind: "cobrar", day },
+            })
+          }
+        />
+      </View>
     </View>
   );
 
@@ -155,13 +165,15 @@ export default function Hoy() {
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          agenda.loading ? (
+          agenda.loading || (!current && !agenda.error) ? (
             <Loading />
           ) : agenda.error ? (
             <ErrorBox message={agenda.error} onRetry={() => agenda.reload()} />
           ) : (
             <Empty
-              title="Todavía no hay citas hoy."
+              title={
+                isToday ? "Todavía no hay citas hoy." : "No hay citas este día."
+              }
               text="Cuando el banco confirme un pago lo verás aquí con su «¡Ya cayó!»."
             />
           )
@@ -196,7 +208,7 @@ const s = StyleSheet.create({
     letterSpacing: -0.5,
   },
   live: { color: colors.ink3, fontSize: 13, fontWeight: "600" },
-  date: { color: colors.ink2, fontSize: 16, marginTop: 2, marginBottom: 16 },
+  date: { color: colors.ink2, fontSize: 16, marginTop: 2, marginBottom: 12 },
   summary: {
     backgroundColor: colors.surface,
     borderRadius: radius.surface,
@@ -218,20 +230,22 @@ const s = StyleSheet.create({
     fontVariant: ["tabular-nums"],
   },
   summaryNote: { color: colors.ink3, fontSize: 13, marginTop: 6 },
-  toast: {
-    marginTop: 12,
-    backgroundColor: colors.accent,
-    borderColor: colors.accent,
-  },
-  toastText: { color: colors.accentInk, fontSize: 16, fontWeight: "700" },
+  nav: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  navBtn: { flex: 1 },
+  navToday: { minWidth: 72 },
   plan: { marginTop: 12, gap: 4, borderColor: colors.ink3 },
+  listHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 24,
+    marginBottom: 10,
+  },
   listTitle: {
     color: colors.ink2,
     fontSize: 13,
     fontWeight: "600",
     letterSpacing: 0.6,
     textTransform: "uppercase",
-    marginTop: 24,
-    marginBottom: 10,
   },
 });
