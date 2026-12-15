@@ -105,7 +105,7 @@ const PLAN_TITLE: Record<Plan["status"], string> = {
 const SOURCE: Record<Plan["source"], string> = {
   assistant: "Lo propuso tu equipo",
   app: "Lo armaste en la app",
-  patient: "Lo pidió un paciente",
+  patient: "Lo pidió un cliente",
 };
 
 function stepTask(plan: Plan, st: PlanStep): HistoryTask {

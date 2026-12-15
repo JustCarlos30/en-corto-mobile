@@ -1,4 +1,4 @@
-// Avisos: qué pasa con tus pacientes en WhatsApp. Se arma con los `patient.alert`
+// Avisos: qué pasa con tus clientes en WhatsApp. Se arma con los `patient.alert`
 // (SSE y push), que solo traen ids. El backend NO guarda un historial de avisos,
 // así que la lista de «En esta sesión» se vacía al cerrar la app. Lo que sí se
 // puede reconstruir desde REST va aparte, en «Por atender»: los pedidos de
@@ -184,7 +184,7 @@ export default function Avisos() {
         />
       }
     >
-      <Title sub="Lo que pasa con tus pacientes en WhatsApp: pagos, mensajes y cambios de cita.">
+      <Title sub="Lo que pasa con tus clientes en WhatsApp: pagos, mensajes y cambios de cita.">
         Avisos
       </Title>
 
@@ -202,7 +202,7 @@ export default function Avisos() {
         ) : todo === 0 ? (
           <Empty
             title="Nada por atender."
-            text="Aquí salen los cambios de cita que pidieron tus pacientes y los cobros que hay que revisar."
+            text="Aquí salen los cambios de cita que pidieron tus clientes y los cobros que hay que revisar."
           />
         ) : (
           <View style={ui.gapM}>
@@ -212,7 +212,7 @@ export default function Avisos() {
                 onPress={() =>
                   router.push({ pathname: "/planes", params: { plan: p.id } })
                 }
-                label={`Pedido de tu paciente. ${p.steps[0]?.summary ?? ""}`}
+                label={`Pedido de tu cliente. ${p.steps[0]?.summary ?? ""}`}
                 style={s.row}
               >
                 <View style={s.rowHead}>
@@ -234,7 +234,7 @@ export default function Avisos() {
         {shown.length === 0 ? (
           <Empty
             title="Todavía no ha llegado ningún aviso."
-            text="Aquí aparece lo que tus pacientes hagan mientras tengas la app abierta. No es un historial: al cerrar la app esta lista se vacía. Lo pendiente de arriba se lee siempre de tus datos."
+            text="Aquí aparece lo que tus clientes hagan mientras tengas la app abierta. No es un historial: al cerrar la app esta lista se vacía. Lo pendiente de arriba se lee siempre de tus datos."
           />
         ) : (
           <View style={ui.gapM}>

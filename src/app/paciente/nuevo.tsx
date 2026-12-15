@@ -1,6 +1,6 @@
 // Alta de un paciente. Guardar no le escribe a nadie: solo lo registra, con
 // el consentimiento que declara la operadora.
-import { router, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -14,11 +14,13 @@ import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import { normalizePhone } from "../../lib/format";
 import { firstChargeDraft, WELCOME_COPY } from "../../lib/welcome-copy";
+import { useVocab } from "../../state/business";
 import { colors, themed } from "../../theme/tokens";
 import { Button, ErrorBox, Field, ui } from "../../ui/kit";
 import { Text } from "../../ui/Text";
 
 export default function NuevoPaciente() {
+  const v = useVocab();
   // Desde «Cobra tu primera consulta»: al guardar se abre el chat con el cobro
   // ya escrito (ella lo manda; no se envía solo).
   const { cobrar } = useLocalSearchParams<{ cobrar?: string }>();
@@ -74,6 +76,7 @@ export default function NuevoPaciente() {
       style={ui.page}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
+      <Stack.Screen options={{ title: `Nuevo ${v.client}` }} />
       <ScrollView
         contentContainerStyle={[ui.pad, { paddingTop: 16 }]}
         keyboardShouldPersistTaps="handled"
@@ -112,14 +115,14 @@ export default function NuevoPaciente() {
           <Switch
             value={consent}
             onValueChange={setConsent}
-            accessibilityLabel="El paciente aceptó recibir mensajes y cobros"
+            accessibilityLabel={`El ${v.client} aceptó recibir mensajes y cobros`}
             trackColor={{ true: colors.accent, false: colors.line }}
             thumbColor={colors.ink}
           />
         </View>
         {error ? <ErrorBox message={error} /> : null}
         <View style={s.actions}>
-          <Button label="Guardar paciente" onPress={save} busy={busy} />
+          <Button label={`Guardar ${v.client}`} onPress={save} busy={busy} />
           <Button
             label={firstCharge ? WELCOME_COPY.toChat : "Listo"}
             kind="ghost"

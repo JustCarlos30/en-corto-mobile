@@ -158,7 +158,7 @@ function PendingPlan({
 
       <Text style={s.planLead}>
         {origin.patientRequest
-          ? "Tu paciente pidió este cambio. Si lo apruebas, la cita se mueve; si no, sigue igual."
+          ? "Tu cliente pidió este cambio. Si lo apruebas, la cita se mueve; si no, sigue igual."
           : open.length === 1
             ? "Nada se hace hasta que lo apruebes."
             : `Tu equipo propone ${open.length} cosas. Elige cuáles apruebas; nada se hace antes.`}

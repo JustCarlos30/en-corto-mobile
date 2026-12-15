@@ -44,7 +44,7 @@ export const AGENTS: readonly Agent[] = [
   {
     id: "quien",
     name: "Quién es quién",
-    does: "Busca de qué paciente hablas. Si tienes dos Luis, te pregunta cuál.",
+    does: "Busca de qué cliente hablas. Si tienes dos Luis, te pregunta cuál.",
     never: "Adivinar a quién cobrarle.",
     ai: true,
   },

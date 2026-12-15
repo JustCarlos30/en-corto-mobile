@@ -169,11 +169,11 @@ function CobrarForm({
         value={alias}
         onChangeText={setAlias}
         autoCapitalize="words"
-        placeholder="Nombre como lo tienes en Pacientes"
+        placeholder="Nombre como lo tienes en tu lista"
         error={errors.alias}
       />
       {suggestions.length > 0 ? (
-        <View style={s.chips} accessibilityLabel="Pacientes que coinciden">
+        <View style={s.chips} accessibilityLabel="Coinciden">
           {suggestions.map((p) => (
             <Pressable
               key={p.id}
@@ -473,7 +473,7 @@ function MensajeForm({
   if (!patient.data)
     return (
       <ErrorBox
-        message={patient.error ?? "No encontré a ese paciente."}
+        message={patient.error ?? "No encontré a ese cliente."}
         onRetry={() => patient.reload()}
       />
     );

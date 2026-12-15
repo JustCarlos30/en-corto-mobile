@@ -2,10 +2,10 @@
 // que el del dashboard web: si cambia aquí, cambia allá.
 
 export const LOGIN_COPY = {
-  title: "Cobra tus consultas con CoDi.",
+  title: "Cobra tus citas con CoDi.",
   lead: "Tú apruebas cada cobro. El banco confirma cada pago.",
   cta: "Entrar con Google",
-  hint: "Tus pacientes solo usan WhatsApp.",
+  hint: "Tus clientes solo usan WhatsApp.",
 } as const;
 
 /** «Conecta tus herramientas»: opcional, justo después de activar la cuenta. */
@@ -36,7 +36,7 @@ export function toolsFooter(connected: boolean): {
 
 export const WELCOME_COPY = {
   title: (first?: string) => (first ? `Listo, ${first}.` : "Listo."),
-  primary: "Cobra tu primera consulta",
+  primary: "Cobra tu primera cita",
   toChat: "Ir al chat",
   /** Solo si no conectó su agenda en el paso anterior; «Conectores» es enlace. */
   reminder: {
@@ -52,7 +52,7 @@ export function showAgendaReminder(connected: boolean): boolean {
 }
 
 export const FIRST_CHAT_COPY = {
-  addPatient: "Agrega a tu primer paciente",
+  addPatient: "Agrega a tu primer cliente",
 } as const;
 
 /** El mensaje que queda escrito en el chat tras agregar a su primer paciente. */

@@ -12,10 +12,10 @@ import {
 describe("copy de la entrada (igual que en el dashboard)", () => {
   it("dice lo mismo, palabra por palabra", () => {
     expect(LOGIN_COPY).toEqual({
-      title: "Cobra tus consultas con CoDi.",
+      title: "Cobra tus citas con CoDi.",
       lead: "Tú apruebas cada cobro. El banco confirma cada pago.",
       cta: "Entrar con Google",
-      hint: "Tus pacientes solo usan WhatsApp.",
+      hint: "Tus clientes solo usan WhatsApp.",
     });
   });
 });
@@ -23,14 +23,14 @@ describe("copy de la entrada (igual que en el dashboard)", () => {
 describe("copy de Listo (igual que en el dashboard)", () => {
   it("dice lo mismo, palabra por palabra", () => {
     expect(WELCOME_COPY.title("Mariana")).toBe("Listo, Mariana.");
-    expect(WELCOME_COPY.primary).toBe("Cobra tu primera consulta");
+    expect(WELCOME_COPY.primary).toBe("Cobra tu primera cita");
     expect(WELCOME_COPY.toChat).toBe("Ir al chat");
     expect(WELCOME_COPY.reminder).toEqual({
       before: "Tu agenda la conectas cuando quieras en ",
       link: "Conectores",
       after: ".",
     });
-    expect(FIRST_CHAT_COPY.addPatient).toBe("Agrega a tu primer paciente");
+    expect(FIRST_CHAT_COPY.addPatient).toBe("Agrega a tu primer cliente");
   });
 
   it("sin bloque de Google Calendar (se ofreció en el paso anterior)", () => {

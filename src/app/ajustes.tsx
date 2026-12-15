@@ -1,8 +1,9 @@
-import { router, useFocusEffect } from "expo-router";
-import { type ReactNode, useCallback, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import {
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Switch,
   View,
@@ -48,6 +49,15 @@ export default function Ajustes() {
   const sessions = useApi(() => call(api.GET("/auth/sessions")), []);
   const memory = useApi(() => call(api.GET("/memory")), []);
   const [actionError, setActionError] = useState<string | null>(null);
+  // «Memoria» del menú abre aquí, ya en «Lo que recuerdo» (`?ver=memoria`).
+  const { ver } = useLocalSearchParams<{ ver?: string }>();
+  const scroll = useRef<ScrollViewInstance | null>(null);
+  const jumped = useRef(false);
+  const onMemoryLayout = (y: number) => {
+    if (ver !== "memoria" || jumped.current) return;
+    jumped.current = true;
+    setTimeout(() => scroll.current?.scrollTo({ y, animated: true }), 50);
+  };
   const [busy, setBusy] = useState<string | null>(null);
 
   const unread = useUnreadAlerts();
@@ -115,6 +125,7 @@ export default function Ajustes() {
 
   return (
     <ScrollView
+      ref={scroll}
       style={ui.page}
       contentContainerStyle={ui.pad}
       refreshControl={
@@ -310,6 +321,7 @@ export default function Ajustes() {
         )}
       </Section>
 
+      <View onLayout={(e) => onMemoryLayout(e.nativeEvent.layout.y)} />
       <Section title="Lo que recuerdo">
         {memory.loading ? (
           <Loading />
