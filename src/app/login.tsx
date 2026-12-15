@@ -1,201 +1,126 @@
-import { useEffect, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { API_MOCK } from "../api/config";
-import { ApiError, errorMessage } from "../api/errors";
-import { formatPhone, normalizePhone } from "../lib/format";
+import {
+  type GoogleLoginError,
+  type GoogleLoginOutcome,
+  parseLoginParams,
+} from "../lib/google-login";
 import { useAuth } from "../state/auth";
 import { colors } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
-import { Button, ErrorBox, Field, ui } from "../ui/kit";
+import { ErrorBox, ui } from "../ui/kit";
 import { DemoBanner } from "../ui/rows";
 import { Text } from "../ui/Text";
 
-type Step =
-  | { kind: "phone" }
-  | { kind: "code"; phone: string; resendAt: number; testCode?: string };
+/** Marca «G» dibujada aquí (sin imágenes externas). */
+function GoogleMark() {
+  return (
+    <View style={s.mark} accessibilityElementsHidden>
+      <Text style={s.markG}>G</Text>
+    </View>
+  );
+}
 
 export default function Login() {
-  const { requestCode, verifyCode, endedBy } = useAuth();
-  const [step, setStep] = useState<Step>({ kind: "phone" });
-  const [phoneInput, setPhoneInput] = useState("");
-  const [code, setCode] = useState("");
+  const { signInWithGoogle, handleLoginReturn, endedBy } = useAuth();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ code?: string; error?: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(Date.now());
 
+  const run = useCallback(async (p: Promise<GoogleLoginOutcome>) => {
+    setBusy(true);
+    const r = await p;
+    if (r.kind === "failed") setError(r.message);
+    // `ok`: el layout cambia de pantalla según el alcance (signup u operator).
+    // `cancelled` e `ignored`: sin mensaje; cerrar el navegador no es un error.
+    if (r.kind !== "ok") setBusy(false);
+  }, []);
+
+  // Regreso por enlace `encorto://login?...` (arranque en frío, o Android sin
+  // la sesión del navegador). Los params se limpian para no atenderlos dos veces.
+  const { code, error: errorParam } = params;
   useEffect(() => {
-    if (step.kind !== "code") return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [step.kind]);
-
-  const phone = normalizePhone(phoneInput);
-
-  async function send(to: string) {
-    setBusy(true);
+    if (!code && !errorParam) return;
+    router.setParams({ code: undefined, error: undefined });
     setError(null);
-    try {
-      const r = await requestCode(to);
-      setStep({
-        kind: "code",
-        phone: to,
-        resendAt: Date.now() + r.resendAfterSeconds * 1000,
-        testCode: r.testCode,
-      });
-      setCode("");
-    } catch (e) {
-      setError(
-        e instanceof ApiError && e.retryAfter
-          ? `Espera ${e.retryAfter} s para pedir otro código.`
-          : errorMessage(e),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+    run(handleLoginReturn(parseLoginParams({ code, error: errorParam })));
+  }, [code, errorParam, handleLoginReturn, router, run]);
 
-  async function verify() {
-    if (step.kind !== "code") return;
-    setBusy(true);
+  const start = (demo?: "operator" | "signup" | GoogleLoginError) => {
     setError(null);
-    try {
-      await verifyCode(step.phone, code);
-      // El layout cambia de pantalla según el alcance (signup u operator).
-    } catch (e) {
-      setError(
-        e instanceof ApiError && e.status === 401
-          ? "El código no es correcto o ya venció. Revisa tu WhatsApp o pide otro."
-          : errorMessage(e),
-      );
-      setBusy(false);
-    }
-  }
-
-  const wait =
-    step.kind === "code"
-      ? Math.max(0, Math.ceil((step.resendAt - now) / 1000))
-      : 0;
+    run(signInWithGoogle(demo));
+  };
 
   return (
     <SafeAreaView style={ui.page}>
       <DemoBanner />
-      <KeyboardAvoidingView
-        style={ui.grow}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={s.wrap}
-          keyboardShouldPersistTaps="handled"
-        >
-          <AgentAvatar id="en-corto" size={84} />
-          <View style={s.brandRow}>
-            <Text style={s.brand} accessibilityRole="header">
-              En Corto
-            </Text>
-            <View style={s.dot} />
-          </View>
-          <Text style={s.lead}>
-            Cobra tus consultas con CoDi. Te avisamos «¡Ya cayó!» cuando el
-            banco confirma.
+      <ScrollView contentContainerStyle={s.wrap}>
+        <AgentAvatar id="en-corto" size={84} />
+        <View style={s.brandRow}>
+          <Text style={s.brand} accessibilityRole="header">
+            En Corto
           </Text>
+          <View style={s.dot} />
+        </View>
+        <Text style={s.lead}>
+          Cobra tus consultas con CoDi. Te avisamos «¡Ya cayó!» cuando el banco
+          confirma.
+        </Text>
 
-          {endedBy === "expired" && step.kind === "phone" ? (
-            <Text style={s.note} accessibilityLiveRegion="polite">
-              Tu sesión terminó. Entra de nuevo con tu número.
-            </Text>
-          ) : null}
+        {endedBy === "expired" && !error ? (
+          <Text style={s.note} accessibilityLiveRegion="polite">
+            Tu sesión terminó. Entra de nuevo con Google.
+          </Text>
+        ) : null}
 
-          {step.kind === "phone" ? (
-            <View>
-              <Field
-                label="Tu número de WhatsApp"
-                help="Tu número es tu cuenta. Te mandamos un código por WhatsApp."
-                value={phoneInput}
-                onChangeText={setPhoneInput}
-                keyboardType="phone-pad"
-                autoComplete="tel"
-                textContentType="telephoneNumber"
-                placeholder="55 1234 5678"
-                maxLength={18}
-                onSubmitEditing={() => phone && send(phone)}
-              />
-              {error ? <ErrorBox message={error} /> : null}
-              <Button
-                label="Mandarme el código"
-                onPress={() => phone && send(phone)}
-                disabled={!phone}
-                busy={busy}
-                style={s.cta}
-              />
-              {API_MOCK ? (
-                <Text style={s.hint}>
-                  Demo: cualquier número entra con el código 123456. Si termina
-                  en 0000 (p. ej. 55 0000 0000) verás el alta.
-                </Text>
-              ) : null}
-            </View>
-          ) : (
-            <View>
-              <Text style={s.sentTo}>
-                Te mandamos un código por WhatsApp al {formatPhone(step.phone)}.
-              </Text>
-              {step.testCode ? (
-                <Text style={s.hint} accessibilityLiveRegion="polite">
-                  Código de prueba: {step.testCode}
-                </Text>
-              ) : null}
-              <Field
-                label="Código de 6 dígitos"
-                value={code}
-                onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))}
-                keyboardType="number-pad"
-                autoComplete="one-time-code"
-                textContentType="oneTimeCode"
-                placeholder="000000"
-                maxLength={6}
-                autoFocus
-                style={s.code}
-                onSubmitEditing={() => code.length === 6 && verify()}
-              />
-              {error ? <ErrorBox message={error} /> : null}
-              <Button
-                label="Entrar"
-                onPress={verify}
-                disabled={code.length !== 6}
-                busy={busy}
-                style={s.cta}
-              />
-              <View style={s.row}>
-                <Button
-                  kind="ghost"
-                  compact
-                  label="Cambiar número"
-                  onPress={() => {
-                    setStep({ kind: "phone" });
-                    setError(null);
-                  }}
-                />
-                <Button
-                  kind="ghost"
-                  compact
-                  label={
-                    wait > 0 ? `Otro código en ${wait} s` : "Mandar otro código"
-                  }
-                  disabled={wait > 0 || busy}
-                  onPress={() => send(step.phone)}
-                />
-              </View>
-            </View>
-          )}
-        </ScrollView>
-      </KeyboardAvoidingView>
+        {error ? <ErrorBox message={error} /> : null}
+        <Pressable
+          onPress={() => start()}
+          disabled={busy}
+          accessibilityRole="button"
+          accessibilityLabel="Entrar con Google"
+          accessibilityState={{ disabled: busy, busy }}
+          style={({ pressed }) => [
+            s.cta,
+            busy && s.ctaOff,
+            pressed && !busy && s.ctaPressed,
+          ]}
+        >
+          <GoogleMark />
+          <Text style={s.ctaText}>
+            {busy ? "Entrando…" : "Entrar con Google"}
+          </Text>
+        </Pressable>
+        <Text style={s.hint}>
+          Tu cuenta de Google es tu cuenta de En Corto. No hay contraseña que
+          recordar.
+        </Text>
+        {API_MOCK ? (
+          <View style={s.demo}>
+            <Text style={s.hint}>Demo: entra como la cuenta de ejemplo.</Text>
+            <Pressable
+              onPress={() => start("signup")}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Demo: cuenta nueva"
+            >
+              <Text style={s.demoLink}>Ver el alta (cuenta nueva)</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => start("no-vinculada")}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Demo: cuenta sin acceso"
+            >
+              <Text style={s.demoLink}>Ver un error (sin acceso)</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -219,15 +144,33 @@ const s = StyleSheet.create({
   },
   lead: { color: colors.ink2, fontSize: 17, lineHeight: 25, marginBottom: 28 },
   note: { color: colors.ink, fontSize: 15, marginBottom: 16 },
-  sentTo: { color: colors.ink, fontSize: 16, lineHeight: 23, marginBottom: 12 },
-  code: { fontSize: 26, letterSpacing: 8, fontVariant: ["tabular-nums"] },
-  cta: { marginTop: 8 },
-  hint: {
-    color: colors.ink3,
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 14,
-    marginBottom: 6,
+  cta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    minHeight: 52,
+    borderRadius: 14,
+    backgroundColor: colors.accent,
+    marginTop: 8,
   },
-  row: { flexDirection: "row", justifyContent: "space-between", marginTop: 8 },
+  ctaOff: { opacity: 0.6 },
+  ctaPressed: { opacity: 0.85 },
+  ctaText: { color: colors.accentInk, fontSize: 17, fontWeight: "700" },
+  mark: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "#ffffff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  markG: { color: "#4285f4", fontSize: 16, fontWeight: "800", lineHeight: 20 },
+  hint: { color: colors.ink3, fontSize: 13, lineHeight: 19, marginTop: 14 },
+  demo: { marginTop: 24, gap: 10 },
+  demoLink: {
+    color: colors.ink2,
+    fontSize: 14,
+    textDecorationLine: "underline",
+  },
 });

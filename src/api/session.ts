@@ -1,7 +1,7 @@
 // Sesión de la app: access token en memoria, refresh token en almacenamiento
 // seguro (expo-secure-store). El refresh rota en cada uso (DECISIONS D1): si el
 // servidor lo rechaza (ya canjeado o revocado) se borra todo y se vuelve a
-// pedir el código.
+// entrar con Google.
 //
 // No depende de React Native para poder probarse en Node.
 import type { Scope, TokenPair } from "./types";
@@ -30,7 +30,7 @@ export interface SessionOptions {
 const SKEW_MS = 30_000;
 
 /** Rutas que no llevan bearer (y nunca disparan un refresh). */
-const PUBLIC_PATHS = ["/auth/otp", "/auth/otp/verify", "/auth/refresh"];
+const PUBLIC_PATHS = ["/auth/google/exchange", "/auth/refresh"];
 
 export class RefreshUnavailableError extends Error {
   constructor(readonly status: number | null) {

@@ -201,9 +201,12 @@ describe("cliente SSE", () => {
       timeScale: 0,
     });
     const verify = await server.fetch(
-      new Request("https://api.test/v1/auth/otp/verify", {
+      new Request(`https://api.test/v1/auth/google/exchange`, {
         method: "POST",
-        body: JSON.stringify({ phone: "5512345678", code: "123456" }),
+        body: JSON.stringify({
+          code: server.googleCode("5512345678"),
+          verifier: "V".repeat(43),
+        }),
       }),
     );
     const { accessToken } = (await verify.json()) as { accessToken: string };

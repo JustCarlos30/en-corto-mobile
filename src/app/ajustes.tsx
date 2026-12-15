@@ -154,7 +154,9 @@ export default function Ajustes() {
                 ) : null}
               </>
             ) : null}
-            <KV k="Tu número" v={formatPhone(me.data.phone)} />
+            {me.data.phone ? (
+              <KV k="Tu número" v={formatPhone(me.data.phone)} />
+            ) : null}
             {profile ? (
               <>
                 <KV k="Precio" v={formatMoney(profile.priceMinor)} />
