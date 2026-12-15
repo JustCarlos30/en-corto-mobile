@@ -22,6 +22,7 @@ import { useUnreadAlerts } from "../state/alerts";
 import { useAuth } from "../state/auth";
 import { useVocab } from "../state/business";
 import { closeDrawer, openDrawer, useDrawerOpen } from "../state/drawer";
+import { reopenFirstSteps, useFirstStepsPending } from "../state/first-steps";
 import { colors, radius, themed } from "../theme/tokens";
 import { AgentAvatar } from "./AgentAvatar";
 import { Icon, type IconName } from "./Icon";
@@ -126,6 +127,8 @@ export function AppDrawer() {
   const path = usePathname();
   const v = useVocab();
   const unread = useUnreadAlerts();
+  // «Primeros pasos» vuelve desde aquí mientras falte algún paso.
+  const firstSteps = useFirstStepsPending();
   const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,6 +242,18 @@ export function AppDrawer() {
               router.navigate("/chat");
             }}
           />
+          {firstSteps ? (
+            <Row
+              icon="palomita"
+              label="Primeros pasos"
+              help="Lo que falta para que tu equipo trabaje por ti."
+              onPress={() => {
+                closeDrawer();
+                reopenFirstSteps();
+                router.navigate("/chat");
+              }}
+            />
+          ) : null}
           {drawerMenu(v).map((sec) => (
             <View key={sec.title} style={s.section}>
               <Text style={s.sectionTitle}>{sec.title}</Text>
