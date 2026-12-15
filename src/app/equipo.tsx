@@ -1,11 +1,12 @@
 // «Tu equipo»: los agentes de la landing y qué hace cada uno. En el backend es
 // un solo asistente con herramientas y pasos de plan distintos; los nombres
 // sirven para saber quién propone cada cosa. Nada de aquí es actividad en vivo.
+import { router } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { AGENTS } from "../lib/agents";
 import { colors } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
-import { Card, Title, ui } from "../ui/kit";
+import { Button, Card, Title, ui } from "../ui/kit";
 import { Text } from "../ui/Text";
 
 export default function Equipo() {
@@ -34,6 +35,19 @@ export default function Equipo() {
           </Card>
         ))}
       </View>
+      <Card style={s.alma}>
+        <Text style={ui.strong}>El alma de tu equipo</Text>
+        <Text style={ui.ink2}>
+          Elige la voz, el trato y las reglas con las que redacta y propone tu
+          equipo.
+        </Text>
+        <Button
+          label="Definir el alma"
+          kind="secondary"
+          compact
+          onPress={() => router.push("/alma")}
+        />
+      </Card>
       <Text style={s.foot}>
         Todo lo que mueve dinero o le escribe a un paciente lo apruebas tú.
       </Text>
@@ -43,6 +57,7 @@ export default function Equipo() {
 
 const s = StyleSheet.create({
   card: { gap: 10 },
+  alma: { gap: 10, marginTop: 12, alignItems: "flex-start" },
   head: { flexDirection: "row", alignItems: "center", gap: 14 },
   notAi: { color: colors.accent, fontSize: 13, fontWeight: "600" },
   never: {

@@ -192,6 +192,17 @@ export default function Ajustes() {
       <Section title="Tu equipo">
         <Card style={ui.gapS}>
           <Text style={ui.ink2}>
+            Cómo habla y trabaja tu equipo: voz, trato y reglas.
+          </Text>
+          <Button
+            label="El alma de tu equipo"
+            kind="secondary"
+            compact
+            onPress={() => router.push("/alma")}
+          />
+        </Card>
+        <Card style={ui.gapS}>
+          <Text style={ui.ink2}>
             Quién propone qué en cada plan y qué no hace sin tu aprobación.
           </Text>
           <Button

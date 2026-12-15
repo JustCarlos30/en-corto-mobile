@@ -1,4 +1,4 @@
-// Después del alta: dos pasos opcionales en una sola pantalla. Los dos también
+// Después del alta: tres pasos opcionales en una sola pantalla. Los tres también
 // están en Ajustes; aquí solo se ofrecen una vez para que la cuenta quede lista.
 import { router } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
@@ -20,7 +20,7 @@ export default function Bienvenida() {
     <SafeAreaView style={ui.page}>
       <DemoBanner />
       <ScrollView contentContainerStyle={[ui.pad, s.wrap]}>
-        <Title sub="Faltan dos cosas para cobrar bien. Las dos son opcionales y las encuentras después en Ajustes.">
+        <Title sub="Faltan tres cosas para dejar tu equipo listo. Las tres son opcionales y las encuentras después en Ajustes.">
           Tu cuenta está lista
         </Title>
 
@@ -38,6 +38,19 @@ export default function Bienvenida() {
             ventana segura de Google; En Corto nunca ve tu contraseña.
           </Text>
           <CalendarCard />
+        </Section>
+
+        <Section title="3 · El alma de tu equipo">
+          <Text style={ui.ink2}>
+            Elige cómo habla tu equipo con tus pacientes: voz, trato y tus
+            reglas de trabajo. Si no lo haces, usa voz cercana y trata de tú a
+            tus pacientes.
+          </Text>
+          <Button
+            label="Definir el alma"
+            kind="secondary"
+            onPress={() => router.push("/alma")}
+          />
         </Section>
 
         <View style={s.footer}>
