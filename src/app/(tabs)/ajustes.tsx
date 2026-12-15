@@ -17,6 +17,7 @@ import {
   type PushPrefKey,
   withPrefDefaults,
 } from "../../lib/notifications";
+import { usePushStatus } from "../../push";
 import { useUnreadAlerts } from "../../state/alerts";
 import { useAuth } from "../../state/auth";
 import { colors } from "../../theme/tokens";
@@ -50,6 +51,7 @@ export default function Ajustes() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const unread = useUnreadAlerts();
+  const pushStatus = usePushStatus();
   const [offline, setOffline] = useState(false);
 
   // Al volver del perfil, refresca lo que pudo cambiar.
@@ -222,6 +224,24 @@ export default function Ajustes() {
           <ErrorBox message={prefs.error} onRetry={() => prefs.reload()} />
         ) : (
           <Card>
+            <View style={s.pref}>
+              <View style={ui.grow}>
+                <Text style={ui.ink}>{pushStatus.label}</Text>
+                {pushStatus.detail ? (
+                  <Text style={ui.ink3}>{pushStatus.detail}</Text>
+                ) : null}
+              </View>
+              <Chip
+                label={
+                  pushStatus.state === "active"
+                    ? "Activados"
+                    : pushStatus.state === "checking"
+                      ? "Revisando"
+                      : "Sin avisos"
+                }
+                tone={pushStatus.state === "active" ? "ok" : undefined}
+              />
+            </View>
             {PUSH_PREFS.map((x) => (
               <View key={x.key} style={s.pref}>
                 <View style={ui.grow}>
