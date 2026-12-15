@@ -90,6 +90,7 @@ export const ALERT_KINDS: readonly PatientAlertKind[] = [
   "move_requested",
   "move_released",
   "attendance_confirmed",
+  "patient_unreachable",
 ];
 
 /** El `kind` si lo conocemos; los nuevos del backend se ignoran sin romper. */

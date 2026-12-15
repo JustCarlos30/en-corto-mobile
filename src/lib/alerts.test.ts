@@ -131,3 +131,22 @@ describe("pendingFromRest", () => {
     expect(r.unknownCharges.map((c) => c.id)).toEqual(["u"]);
   });
 });
+
+describe("patient_unreachable", () => {
+  it("dice a quién no pudo escribirle y qué hacer", () => {
+    const t = alertText("patient_unreachable", "Ana");
+    expect(t.title).toBe("No pude escribirle a Ana");
+    expect(t.hint).toBe(
+      "No te ha escrito en las últimas 24 horas. Pídele que mande un mensaje al WhatsApp del negocio.",
+    );
+    expect(alertText("patient_unreachable").title).toBe("No pude escribirle");
+  });
+  it("pide atención y se suma a la lista; un tipo desconocido se ignora", () => {
+    expect(needsAction("patient_unreachable")).toBe(true);
+    const raw = { id: "e1", at: "2026-01-01T10:00:00Z", chargeId: "c1" };
+    expect(addAlert([], { ...raw, kind: "patient_unreachable" })).toHaveLength(
+      1,
+    );
+    expect(addAlert([], { ...raw, kind: "algo_nuevo" })).toHaveLength(0);
+  });
+});

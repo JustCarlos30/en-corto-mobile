@@ -1094,11 +1094,13 @@ export interface components {
          *     su cita (con `planId` si quedó un plan «Mover cita» por aprobar; sin
          *     él, hay que escribirle). `move_released`: el cambio venció o se
          *     rechazó; la cita sigue igual y el paciente ya lo sabe.
-         *     `attendance_confirmed`: confirmó que viene. Los clientes deben ignorar
+         *     `attendance_confirmed`: confirmó que viene. `patient_unreachable`: no se le
+         *     pudo escribir (no ha escrito en 24 h y no hay plantilla aprobada). Los
+         *     clientes deben ignorar
          *     valores que no conozcan.
          * @enum {string}
          */
-        PatientAlertKind: "payment_sent" | "payment_failed" | "payment_unknown" | "patient_message" | "move_requested" | "move_released" | "attendance_confirmed";
+        PatientAlertKind: "payment_sent" | "payment_failed" | "payment_unknown" | "patient_message" | "move_requested" | "move_released" | "attendance_confirmed" | "patient_unreachable";
         /**
          * @description `data` de cada push de Expo (el texto no lleva teléfonos ni CLABE).
          *     Cada tipo respeta su preferencia: `payment.verified` →

@@ -48,8 +48,8 @@ function AlertRow({ item }: { item: AlertItem }) {
       ),
     [item.chargeId],
   );
-  const text = alertText(item.kind);
   const c = charge.data;
+  const text = alertText(item.kind, c?.patient.alias);
   const who = c
     ? `${c.patient.alias} · cita ${formatDateTime(c.appointmentAt)}`
     : charge.loading
