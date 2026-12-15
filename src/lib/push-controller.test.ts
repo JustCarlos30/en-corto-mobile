@@ -155,6 +155,31 @@ describe("con la app abierta", () => {
   });
 });
 
+describe("con el chat a la vista", () => {
+  it("un chat.message no abre banner, pero otros avisos sí", () => {
+    let open = true;
+    const push = createPushController({
+      navigate: () => {},
+      isChatOpen: () => open,
+      setTimer: () => 0,
+      clearTimer: () => {},
+    });
+    push.setReady(true);
+    expect(
+      push.handleForeground(notification("c1", { type: "chat.message" })),
+    ).toBe(false);
+    expect(push.getBanner()).toBeNull();
+    push.handleForeground(
+      notification("c2", { type: "payment.verified", chargeId: "c-1" }),
+    );
+    expect(push.getBanner()?.action).toBe("Ver cobro");
+    push.dismiss();
+    open = false;
+    push.handleForeground(notification("c3", { type: "chat.message" }));
+    expect(push.getBanner()?.action).toBe("Abrir chat");
+  });
+});
+
 describe("«¡Ya cayó!» al tocar un aviso de pago", () => {
   function withPayments() {
     const routes: PushRoute[] = [];

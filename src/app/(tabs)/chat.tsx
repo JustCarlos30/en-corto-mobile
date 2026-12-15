@@ -1,6 +1,6 @@
 // Chat con En Corto (el asistente). La respuesta no llega en la respuesta HTTP: llega
 // como evento `chat.message` y se recarga el historial.
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
@@ -15,6 +15,7 @@ import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import type { ChatMessage } from "../../api/types";
 import { formatDateTime } from "../../lib/format";
+import { chatFocus } from "../../state/chat-focus";
 import { useAppEvents } from "../../state/events";
 import { colors, radius } from "../../theme/tokens";
 import { AgentAvatar, AgentTag } from "../../ui/AgentAvatar";
@@ -112,6 +113,14 @@ export default function Chat() {
       setLoading(false);
     }
   }, []);
+
+  // Con el chat a la vista, el aviso de un mensaje nuevo no se repite como banner.
+  useFocusEffect(
+    useCallback(() => {
+      chatFocus.set(true);
+      return () => chatFocus.set(false);
+    }, []),
+  );
 
   // Abierto desde un aviso (`?message=`): recarga para mostrar esa respuesta.
   const { message: fromPush } = useLocalSearchParams<{ message?: string }>();
