@@ -17,6 +17,7 @@ describe("atrás del sistema en el alta", () => {
       "kind",
       "clinic",
       "price",
+      "deposit",
       "clabe",
       "holder",
       "review",
@@ -41,6 +42,24 @@ describe("atrás del sistema en el alta", () => {
     expect(altaBack({ ...base, screen: "holder" })).toEqual({
       kind: "goto",
       to: "clabe",
+      back: true,
+    });
+  });
+
+  it("el anticipo queda entre el precio y la CLABE", () => {
+    expect(altaBack({ ...base, screen: "clabe" })).toEqual({
+      kind: "goto",
+      to: "deposit",
+      back: true,
+    });
+    expect(altaBack({ ...base, screen: "deposit" })).toEqual({
+      kind: "goto",
+      to: "price",
+      back: true,
+    });
+    expect(altaBack({ ...base, screen: "deposit", fromReview: true })).toEqual({
+      kind: "goto",
+      to: "review",
       back: true,
     });
   });

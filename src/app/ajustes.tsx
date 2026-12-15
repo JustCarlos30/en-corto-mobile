@@ -12,6 +12,7 @@ import { api, mockControls } from "../api/client";
 import { API_MOCK } from "../api/config";
 import { call, errorMessage } from "../api/errors";
 import { useApi } from "../hooks/useApi";
+import { depositSummary } from "../lib/deposit";
 import { formatMoney, formatPhone, relativeAgo } from "../lib/format";
 import {
   PUSH_PREFS,
@@ -173,11 +174,14 @@ export default function Ajustes() {
                 <KV k="Precio" v={formatMoney(profile.priceMinor)} />
                 <KV
                   k="Anticipo"
-                  v={
-                    profile.depositMinor
-                      ? formatMoney(profile.depositMinor)
-                      : "Sin anticipo"
-                  }
+                  v={depositSummary(
+                    {
+                      depositMinor: profile.depositMinor,
+                      // Un servidor anterior no lo manda: cuenta como 0.
+                      depositPercent: profile.depositPercent ?? 0,
+                    },
+                    profile.priceMinor,
+                  )}
                 />
               </>
             ) : (

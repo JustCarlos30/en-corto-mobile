@@ -854,3 +854,136 @@ describe("cuenta nueva y asistente de la landing", () => {
     expect(done.plan.steps[0]?.result).toMatch(/Esperando al banco/);
   });
 });
+
+describe("anticipo: fijo o porcentaje", () => {
+  type ProfileOut = {
+    profile: { depositMinor: number; depositPercent?: number };
+  };
+  const body = {
+    name: "Mariana Pérez",
+    clinic: "Nutrición Pérez",
+    priceMinor: 50_000,
+    clabe: "002180700012345670",
+    holder: "Mariana Pérez Soto",
+  };
+
+  it("el alta acepta depositPercent y /me lo devuelve", async () => {
+    const server = fresh();
+    const req = await signIn(server, "5500000000");
+    const put = await req("/signup/draft", {
+      method: "PUT",
+      body: { ...body, depositMinor: 0, depositPercent: 30 },
+    });
+    expect(put.status).toBe(200);
+    await req("/signup/confirm", { method: "POST" });
+    const me = await json<ProfileOut>(await req("/me"));
+    expect(me.profile.depositPercent).toBe(30);
+    expect(me.profile.depositMinor).toBe(0);
+  });
+
+  it("rechaza los dos a la vez y un porcentaje fuera de 0 a 90, con su mensaje", async () => {
+    const req = await signIn(fresh(), "5500000000");
+    const both = await req("/signup/draft", {
+      method: "PUT",
+      body: { ...body, depositMinor: 10_000, depositPercent: 30 },
+    });
+    expect(both.status).toBe(422);
+    expect(
+      await json<{ error: { code: string; message: string } }>(both),
+    ).toEqual({
+      error: {
+        code: "unprocessable",
+        message: "Elige un anticipo fijo o un porcentaje, no los dos.",
+      },
+    });
+    const high = await req("/signup/draft", {
+      method: "PUT",
+      body: { ...body, depositPercent: 95 },
+    });
+    expect(high.status).toBe(422);
+    expect(
+      (await json<{ error: { message: string } }>(high)).error.message,
+    ).toBe("El anticipo en porcentaje debe ser un número entero de 0 a 90.");
+  });
+
+  it("sin depositPercent en el alta queda en 0", async () => {
+    const req = await signIn(fresh(), "5500000000");
+    await req("/signup/draft", {
+      method: "PUT",
+      body: { ...body, depositMinor: 15_000 },
+    });
+    await req("/signup/confirm", { method: "POST" });
+    const me = await json<ProfileOut>(await req("/me"));
+    expect(me.profile).toMatchObject({
+      depositMinor: 15_000,
+      depositPercent: 0,
+    });
+  });
+
+  it("PATCH cambia de fijo a porcentaje y los cobros nuevos traen el anticipo del total", async () => {
+    const server = fresh({ workerMs: 0 });
+    const req = await signIn(server);
+    // La demo tiene $200 fijo: mandar solo el porcentaje apaga el fijo.
+    const ok = await req("/me", {
+      method: "PATCH",
+      body: { depositPercent: 30 },
+    });
+    expect(ok.status).toBe(200);
+    expect((await json<ProfileOut>(ok)).profile).toMatchObject({
+      depositMinor: 0,
+      depositPercent: 30,
+    });
+    await req("/chat/messages", {
+      method: "POST",
+      body: { text: "Agenda a Fernanda Cruz hoy a las 11 pm" },
+    });
+    await tick();
+    const msgs = await json<{ items: { planId?: string; role: string }[] }>(
+      await req("/chat/messages"),
+    );
+    const planId = msgs.items.find((m) => m.role === "asistente")?.planId;
+    expect(planId).toBeTruthy();
+    await req(`/plans/${planId}/approve`, { method: "POST", body: {} });
+    const list = await json<{
+      items: {
+        patient: { alias: string };
+        depositMinor?: number;
+        status: string;
+      }[];
+    }>(await req("/charges?limit=100"));
+    const nueva = list.items.find(
+      (c) => c.patient.alias === "Fernanda Cruz" && c.status === "draft",
+    );
+    // 30 % de $550 = $165.
+    expect(nueva?.depositMinor).toBe(16_500);
+  });
+
+  it("una línea «Cobrar … | anticipo …» lleva su propio anticipo", async () => {
+    const server = fresh({ workerMs: 0 });
+    const req = await signIn(server);
+    const when = iso(Date.now() + DAY);
+    const mk = async (tail: string) =>
+      req("/plans", {
+        method: "POST",
+        body: { steps: [`Cobrar Ana López | 650 | ${when} | Consulta${tail}`] },
+      });
+    const bad = await mk(" | anticipo mucho");
+    expect(bad.status).toBe(422);
+    const plan = await json<PlanOut>(await mk(" | anticipo 30%"));
+    await req(`/plans/${plan.id}/approve`, { method: "POST", body: {} });
+    const list = await json<{
+      items: {
+        amountMinor: number;
+        depositMinor?: number;
+        appointmentAt: string;
+      }[];
+    }>(await req("/charges?limit=100"));
+    const c = list.items.find(
+      (x) =>
+        x.amountMinor === 65_000 &&
+        Date.parse(x.appointmentAt) === Date.parse(when),
+    );
+    // 30 % de $650 = $195.
+    expect(c?.depositMinor).toBe(19_500);
+  });
+});

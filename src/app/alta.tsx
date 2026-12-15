@@ -1,5 +1,5 @@
 // Alta (sesión con alcance `signup`): un paso por pantalla. Nombre, tipo de
-// negocio, nombre del negocio, precio, CLABE y titular; luego «Revisa y
+// negocio, nombre del negocio, precio, anticipo, CLABE y titular; luego «Revisa y
 // activa». Cada pregunta llega como mensaje de En Corto (con sus tres puntos),
 // dice por qué se pide y avisa al momento si algo no cuadra. Por dentro es el flujo de
 // siempre: PUT /signup/draft → POST /signup/confirm, que activa la cuenta y
@@ -25,11 +25,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../api/client";
 import { ApiError, call, errorMessage } from "../api/errors";
-import { BUSINESS_OPTIONS } from "../lib/business";
+import { BUSINESS_OPTIONS, vocab } from "../lib/business";
+import { choiceFromProfile } from "../lib/deposit";
 import { pesosInput } from "../lib/format";
 import { altaBack } from "../lib/hardware-back";
-import { validateProfileForm } from "../lib/profile";
 import {
+  afterPriceChange,
   changeLabel,
   clabeCounter,
   clabeDigits,
@@ -45,6 +46,7 @@ import {
   PROGRESS_KEY,
   parseSaved,
   previousScreen,
+  priceOf,
   progress,
   REVIEW_COPY,
   resumeForm,
@@ -52,10 +54,10 @@ import {
   type Screen,
   type SignupForm,
   type StepId,
+  signupBody,
   stepCopy,
   stepCount,
   stepError,
-  toProfileForm,
   toSaved,
 } from "../lib/signup-steps";
 import { useAuth } from "../state/auth";
@@ -63,6 +65,7 @@ import { setBusinessKind } from "../state/business";
 import { localStore } from "../state/local";
 import { onboarding } from "../state/onboarding";
 import { colors, radius, themed } from "../theme/tokens";
+import { DepositPicker } from "../ui/DepositPicker";
 import { Icon } from "../ui/Icon";
 import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
@@ -288,6 +291,8 @@ export default function Alta() {
   const [fieldErr, setFieldErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** El servidor rechazó el anticipo: se ofrece volver a ese paso. */
+  const [depositRejected, setDepositRejected] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const motion = useStepTransition(screen);
   const ask = useAsk(screen);
@@ -308,6 +313,8 @@ export default function Alta() {
         return;
       }
       const saved = parseSaved(raw);
+      // Un servidor anterior no manda `depositPercent`: cuenta como 0.
+      const dp = r.draft?.depositPercent as number | undefined;
       const draft = r.draft
         ? {
             name: r.draft.name,
@@ -315,6 +322,13 @@ export default function Alta() {
             price: pesosInput(r.draft.priceMinor),
             holder: r.draft.holder,
             specialty: r.draft.specialty,
+            deposit:
+              r.draft.depositMinor > 0 || (dp ?? 0) > 0
+                ? choiceFromProfile({
+                    depositMinor: r.draft.depositMinor,
+                    depositPercent: dp,
+                  })
+                : null,
           }
         : null;
       const f = resumeForm(draft, saved);
@@ -340,6 +354,7 @@ export default function Alta() {
   function go(next: Screen, back = false) {
     setFieldErr(null);
     setError(null);
+    setDepositRejected(false);
     if (next === "review" || back) setFromReview(false);
     setScreen(next);
   }
@@ -357,6 +372,12 @@ export default function Alta() {
     }
     setForm(f);
     persist(f);
+    // Cambió el precio desde la revisión y el anticipo fijo ya no cabe.
+    if (step === "price" && fromReview && afterPriceChange(f) === "deposit") {
+      setFieldErr(null);
+      setScreen("deposit");
+      return;
+    }
     go(nextScreen(step, fromReview));
   }
 
@@ -373,16 +394,14 @@ export default function Alta() {
       change(missing);
       return;
     }
-    const v = validateProfileForm(toProfileForm(form), { clabeRequired: true });
-    if (!v.ok) return;
+    const body = signupBody(form);
+    if (!body) return;
     setBusy(true);
     setError(null);
+    setDepositRejected(false);
     try {
       if (form.kind) setBusinessKind(form.kind);
-      const { clabe, ...rest } = v.values;
-      await call(
-        api.PUT("/signup/draft", { body: { ...rest, clabe: clabe as string } }),
-      );
+      await call(api.PUT("/signup/draft", { body }));
       const me = await call(api.POST("/signup/confirm"));
       await onboarding.offer(me.operatorId);
       await localStore.remove(PROGRESS_KEY);
@@ -392,7 +411,15 @@ export default function Alta() {
       if (e instanceof ApiError && e.status === 409) {
         await refreshScope().catch(() => undefined);
       } else {
+        // El mensaje del servidor tal cual; si es por el anticipo (o un
+        // servidor que todavía no conoce `depositPercent`), la elección no se
+        // tira: se queda y se ofrece cambiarla.
         setError(errorMessage(e));
+        setDepositRejected(
+          e instanceof ApiError &&
+            (e.status === 400 || e.status === 422) &&
+            /anticipo|deposit/i.test(e.message),
+        );
       }
     } finally {
       // Siempre se suelta: si el cambio de alcance no desmonta la pantalla, el
@@ -574,6 +601,25 @@ export default function Alta() {
                   />
                 ) : null}
 
+                {step === "deposit" ? (
+                  <View style={s.field}>
+                    <DepositPicker
+                      big
+                      value={form.deposit}
+                      onChange={(deposit) => update({ deposit })}
+                      priceMinor={priceOf(form)}
+                      client={vocab(form.kind).client}
+                      visit={vocab(form.kind).visit}
+                      error={fieldErr}
+                      onSubmit={() => submit("deposit")}
+                    />
+                    <Button
+                      label={NAV_COPY.next}
+                      onPress={() => submit("deposit")}
+                    />
+                  </View>
+                ) : null}
+
                 {step === "clabe" ? (
                   <View style={s.field}>
                     <Text style={s.support}>{clabeSupport(savedClabe)}</Text>
@@ -689,6 +735,14 @@ export default function Alta() {
                     </View>
                     {error ? (
                       <ErrorBox message={error} onRetry={activate} />
+                    ) : null}
+                    {error && depositRejected ? (
+                      <Button
+                        label={changeLabel("Anticipo")}
+                        kind="secondary"
+                        onPress={() => change("deposit")}
+                        disabled={busy}
+                      />
                     ) : null}
                     <Button
                       label={REVIEW_COPY.submit}

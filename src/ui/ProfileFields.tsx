@@ -1,5 +1,11 @@
+import { StyleSheet, View } from "react-native";
+import { parsePesos } from "../lib/format";
 import type { ProfileErrors, ProfileForm } from "../lib/profile";
+import { useVocab } from "../state/business";
+import { colors, themed } from "../theme/tokens";
+import { DepositPicker } from "./DepositPicker";
 import { Field } from "./kit";
+import { Text } from "./Text";
 
 /** Campos del consultorio, compartidos por el alta y el perfil. */
 export function ProfileFields({
@@ -13,6 +19,10 @@ export function ProfileFields({
   onChange: (patch: Partial<ProfileForm>) => void;
   clabeHelp: string;
 }) {
+  const v = useVocab();
+  const price = parsePesos(form.price);
+  const priceMinor =
+    price !== null && price >= 100 && price <= 10_000_000 ? price : null;
   return (
     <>
       <Field
@@ -45,15 +55,19 @@ export function ProfileFields({
         keyboardType="decimal-pad"
         placeholder="Ej. 550"
       />
-      <Field
-        label="Anticipo para apartar (pesos, opcional)"
-        value={form.deposit}
-        onChangeText={(deposit) => onChange({ deposit })}
-        error={errors.deposit}
-        keyboardType="decimal-pad"
-        placeholder="Ej. 200"
-        help="Déjalo vacío si no pides anticipo."
-      />
+      <View style={s.deposit}>
+        <Text style={s.label} accessibilityRole="header">
+          ¿Pides anticipo para apartar?
+        </Text>
+        <DepositPicker
+          value={form.deposit}
+          onChange={(deposit) => onChange({ deposit })}
+          priceMinor={priceMinor}
+          client={v.client}
+          visit={v.visit}
+          error={errors.deposit}
+        />
+      </View>
       <Field
         label="CLABE donde recibes"
         value={form.clabe}
@@ -77,3 +91,10 @@ export function ProfileFields({
     </>
   );
 }
+
+const s = themed(() =>
+  StyleSheet.create({
+    deposit: { gap: 8, marginBottom: 18 },
+    label: { color: colors.ink2, fontSize: 14, fontWeight: "600" },
+  }),
+);

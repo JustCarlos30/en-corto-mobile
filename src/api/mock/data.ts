@@ -21,6 +21,8 @@ export interface DemoProfile {
   specialty?: string;
   priceMinor: number;
   depositMinor: number;
+  /** 0 a 90. Con porcentaje, el anticipo de cada cobro sale del total. */
+  depositPercent?: number;
   clabe: string;
   holder: string;
 }

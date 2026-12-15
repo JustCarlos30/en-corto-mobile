@@ -3,7 +3,9 @@
 // «Asistencia», «Mover» y «Mensaje». Aquí solo se arma ese texto; el backend lo
 // valida (y su motivo se muestra tal cual), y nada se hace hasta que la
 // operadora aprueba el plan.
+
 import type { Charge } from "../api/types";
+import { type DepositValues, depositLine } from "./deposit";
 import { parsePesos } from "./format";
 
 export type QuickKind =
@@ -53,8 +55,14 @@ export type ChargeFormResult =
   | { ok: true; step: string }
   | { ok: false; errors: Partial<Record<keyof ChargeForm, string>> };
 
-/** Valida el formulario y arma «Cobrar alias | pesos | ISO | concepto». */
-export function chargeStep(form: ChargeForm): ChargeFormResult {
+/**
+ * Valida el formulario y arma «Cobrar alias | pesos | ISO | concepto», con
+ * «| anticipo …» al final si la cuenta tiene uno (`deposit`, de GET /me).
+ */
+export function chargeStep(
+  form: ChargeForm,
+  deposit?: DepositValues,
+): ChargeFormResult {
   const errors: Partial<Record<keyof ChargeForm, string>> = {};
   const alias = clean(form.alias);
   const concept = clean(form.concept) || "Consulta";
@@ -71,7 +79,8 @@ export function chargeStep(form: ChargeForm): ChargeFormResult {
     return { ok: false, errors };
   const pesos =
     minor % 100 === 0 ? String(minor / 100) : (minor / 100).toFixed(2);
-  const step = `Cobrar ${alias} | ${pesos} | ${form.day}T${clock}:00-06:00 | ${concept}`;
+  const tail = deposit ? depositLine(deposit, minor) : "";
+  const step = `Cobrar ${alias} | ${pesos} | ${form.day}T${clock}:00-06:00 | ${concept}${tail}`;
   if (step.length > MAX_STEP)
     return { ok: false, errors: { alias: "El paso quedó muy largo." } };
   return { ok: true, step };
