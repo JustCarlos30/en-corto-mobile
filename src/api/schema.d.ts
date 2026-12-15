@@ -371,6 +371,13 @@ export interface paths {
          *
          *     Pasos de formulario (además de `Cobrar`, `Paciente`, `Recuerda`,
          *     `Evento`):
+         *     - `Cobrar …` acepta al final `| anticipo N`, `| anticipo N%` (sobre
+         *       el importe de ese cobro, redondeado al peso) o `| sin anticipo`, y
+         *       `| ya pasó`. Un `Cobrar` cuya cita empezó hace más de 15 minutos sin
+         *       `| ya pasó` no se prepara: va a `missing` con «su cita de hoy a las
+         *       HH:MM ya pasó. ¿La cobro de todos modos o es para otra hora?» (si es
+         *       el único paso, 422 con ese texto). Al ejecutar se revisa otra vez
+         *       (D27).
          *     - `Recordar <chargeId> | <fecha ISO con zona>` y
          *       `Asistencia <chargeId> | asistio|falto|cancelada`.
          *     - `Mover <chargeId> | <fecha ISO con zona>` (paso `move`): la operadora
@@ -863,6 +870,15 @@ export interface components {
             priceMinor: number;
             /** @default 0 */
             depositMinor?: number;
+            /**
+             * @description Anticipo como % del total de cada cobro (D27): al preparar el cobro
+             *     se guarda como `depositMinor` (redondeado al peso más cercano,
+             *     mínimo $1 y menor que el total; si no, sin anticipo). A lo más uno
+             *     de `depositMinor` y `depositPercent` puede ser > 0 (422 «Elige un
+             *     anticipo fijo o un porcentaje, no los dos.»).
+             * @default 0
+             */
+            depositPercent?: number;
             clabe: string;
             holder: string;
         };
@@ -872,6 +888,8 @@ export interface components {
             specialty?: string;
             priceMinor: components["schemas"]["Money"];
             depositMinor: components["schemas"]["Money"];
+            /** @description Anticipo en % del total (D27); 0 si no se usa. Con % > 0, `depositMinor` es 0. */
+            depositPercent: number;
             /** @example •••• 1234 */
             clabeMasked: string;
             holder: string;
@@ -893,7 +911,10 @@ export interface components {
                 clinic: string;
                 specialty?: string;
                 priceMinor: components["schemas"]["Money"];
+                /** @description Anticipo fijo; 0 si no hay o si se usa `depositPercent`. */
                 depositMinor: components["schemas"]["Money"];
+                /** @description Anticipo en % del total de cada cobro (D27); 0 si no se usa. */
+                depositPercent: number;
                 /** @example •••• 1234 */
                 clabeMasked: string;
                 holder: string;
@@ -1710,6 +1731,15 @@ export interface operations {
                     specialty?: string | null;
                     priceMinor?: number;
                     depositMinor?: number;
+                    /**
+                     * @description Anticipo como % del total de cada cobro (D27). A lo más uno
+                     *     de `depositMinor` y `depositPercent` puede ser > 0 (422
+                     *     «Elige un anticipo fijo o un porcentaje, no los dos.»).
+                     *     Mandar uno > 0 sin el otro pone el otro en 0. Fuera de
+                     *     rango: 422 «El anticipo en porcentaje debe ser un número
+                     *     entero de 0 a 90.».
+                     */
+                    depositPercent?: number;
                     clabe?: string;
                     holder?: string;
                 };
