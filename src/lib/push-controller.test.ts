@@ -142,3 +142,56 @@ describe("con la app abierta", () => {
     expect(push.getBanner()).toBeNull();
   });
 });
+
+describe("«¡Ya cayó!» al tocar un aviso de pago", () => {
+  function withPayments() {
+    const routes: PushRoute[] = [];
+    const paid: string[] = [];
+    const push = createPushController({
+      navigate: (r) => routes.push(r),
+      onPayment: (id) => paid.push(id),
+      setTimer: () => 0,
+      clearTimer: () => {},
+    });
+    return { push, routes, paid };
+  }
+  const pay = { type: "payment.verified", chargeId: "c-9" };
+
+  it("avisa y navega al cobro", () => {
+    const { push, routes, paid } = withPayments();
+    push.setReady(true);
+    push.handleResponse({ notification: notification("n1", pay) });
+    expect(paid).toEqual(["c-9"]);
+    expect(routes).toHaveLength(1);
+  });
+
+  it("arranque en frío: espera a la sesión y avisa una sola vez", () => {
+    const { push, paid } = withPayments();
+    const tap = { notification: notification("n1", pay) };
+    push.handleResponse(tap);
+    push.handleResponse(tap);
+    expect(paid).toEqual([]);
+    push.setReady(true);
+    expect(paid).toEqual(["c-9"]);
+    push.setReady(false);
+    push.setReady(true);
+    expect(paid).toEqual(["c-9"]);
+  });
+
+  it("otros avisos no disparan el momento", () => {
+    const { push, paid } = withPayments();
+    push.setReady(true);
+    push.handleResponse({
+      notification: notification("n2", { type: "plan.created", planId: "p1" }),
+    });
+    expect(paid).toEqual([]);
+  });
+
+  it("tocar el banner de la app también avisa", () => {
+    const { push, paid } = withPayments();
+    push.setReady(true);
+    push.handleForeground(notification("n3", pay));
+    push.openBanner();
+    expect(paid).toEqual(["c-9"]);
+  });
+});

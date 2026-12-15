@@ -3,13 +3,22 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { push, usePushBanner } from "../push";
+import { paidMoments, usePaidMoment } from "../state/paid";
 import { colors, radius } from "../theme/tokens";
 
 export function PushBanner() {
   const banner = usePushBanner();
   const insets = useSafeAreaInsets();
+  usePaidMoment(); // se vuelve a evaluar cuando cambia el «¡Ya cayó!»
   if (!banner) return null;
   const paid = banner.data.type === "payment.verified";
+  // Un pago que ya se celebra a pantalla completa no repite el aviso.
+  if (
+    banner.data.type === "payment.verified" &&
+    banner.data.chargeId &&
+    paidMoments.has(banner.data.chargeId)
+  )
+    return null;
   return (
     <View
       pointerEvents="box-none"

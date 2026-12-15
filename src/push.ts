@@ -11,6 +11,7 @@ import { Platform } from "react-native";
 import { api, mockPushes } from "./api/client";
 import { API_MOCK } from "./api/config";
 import { type Banner, createPushController } from "./lib/push-controller";
+import { paidMoments } from "./state/paid";
 
 // Con la app abierta no se muestra el banner del sistema: lo reemplaza el
 // banner propio (ui/PushBanner.tsx), que respeta la navegación de la app.
@@ -25,6 +26,8 @@ Notifications.setNotificationHandler({
 
 export const push = createPushController({
   navigate: (route) => router.push(route as never),
+  // Tocar el aviso de un pago también muestra su «¡Ya cayó!».
+  onPayment: (chargeId) => paidMoments.show({ chargeId, source: "push" }),
 });
 
 // Los listeners se registran al cargar el módulo (antes de montar la

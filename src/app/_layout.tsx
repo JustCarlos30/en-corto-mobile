@@ -8,6 +8,7 @@ import { EventsProvider } from "../state/events";
 import { colors } from "../theme/tokens";
 import { Loading } from "../ui/kit";
 import { PushBanner } from "../ui/PushBanner";
+import { YaCayo } from "../ui/YaCayo";
 
 const header = {
   headerStyle: { backgroundColor: colors.bg },
@@ -60,12 +61,21 @@ function Routes() {
             options={{ headerShown: true, title: "Nuevo paciente" }}
           />
           <Stack.Screen
+            name="accion"
+            options={{ headerShown: true, title: "Acción" }}
+          />
+          <Stack.Screen
             name="perfil"
             options={{ headerShown: true, title: "Tu perfil" }}
           />
         </Stack.Protected>
       </Stack>
-      {operator ? <PushBanner /> : null}
+      {operator ? (
+        <>
+          <PushBanner />
+          <YaCayo />
+        </>
+      ) : null}
     </EventsProvider>
   );
 }

@@ -37,6 +37,11 @@ export interface Banner {
 
 export interface PushControllerOptions {
   navigate(route: PushRoute): void;
+  /**
+   * Se tocó un aviso de pago confirmado (`payment.verified`): la app muestra su
+   * «¡Ya cayó!». Igual que la ruta, espera a que haya sesión y navegación.
+   */
+  onPayment?(chargeId: string): void;
   /** Cuánto dura el banner a la vista (ms). */
   bannerMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -54,6 +59,7 @@ export function createPushController(opts: PushControllerOptions) {
   const listeners = new Set<() => void>();
   let ready = false;
   let pending: PushRoute | null = null;
+  let pendingPayment: string | null = null;
   let banner: Banner | null = null;
   let timer: unknown = null;
 
@@ -64,6 +70,13 @@ export function createPushController(opts: PushControllerOptions) {
   function go(route: PushRoute) {
     if (ready) opts.navigate(route);
     else pending = route;
+  }
+
+  function opened(data: PushData) {
+    go(routeForPush(data));
+    if (data.type !== "payment.verified" || !data.chargeId) return;
+    if (ready) opts.onPayment?.(data.chargeId);
+    else pendingPayment = data.chargeId;
   }
 
   function dismiss() {
@@ -82,7 +95,7 @@ export function createPushController(opts: PushControllerOptions) {
       const data = parsePushData(r.notification.request.content.data);
       if (!data || !fresh(r.notification.request.identifier)) return false;
       if (banner?.key === r.notification.request.identifier) dismiss();
-      go(routeForPush(data));
+      opened(data);
       return true;
     },
 
@@ -109,7 +122,7 @@ export function createPushController(opts: PushControllerOptions) {
       if (!b) return;
       fresh(b.key);
       dismiss();
-      go(routeForPush(b.data));
+      opened(b.data);
     },
 
     dismiss,
@@ -125,6 +138,11 @@ export function createPushController(opts: PushControllerOptions) {
         const route = pending;
         pending = null;
         opts.navigate(route);
+      }
+      if (pendingPayment) {
+        const chargeId = pendingPayment;
+        pendingPayment = null;
+        opts.onPayment?.(chargeId);
       }
     },
 
