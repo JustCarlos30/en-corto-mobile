@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from "react-native";
 import { api } from "../../api/client";
@@ -16,6 +15,7 @@ import { call, errorMessage } from "../../api/errors";
 import { normalizePhone } from "../../lib/format";
 import { colors } from "../../theme/tokens";
 import { Button, ErrorBox, Field, ui } from "../../ui/kit";
+import { Text } from "../../ui/Text";
 
 export default function NuevoPaciente() {
   const [alias, setAlias] = useState("");
@@ -77,7 +77,7 @@ export default function NuevoPaciente() {
           value={alias}
           onChangeText={setAlias}
           error={errors.alias}
-          placeholder="Ana López"
+          placeholder="Ej. Ana López"
           maxLength={80}
         />
         <Field

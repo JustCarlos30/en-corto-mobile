@@ -1,12 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import {
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../../api/client";
 import { call, callWithStatus, errorMessage } from "../../api/errors";
 import type { Charge } from "../../api/types";
@@ -15,6 +9,7 @@ import { formatDateTime, formatMoney, maskedPhone } from "../../lib/format";
 import { CHARGE_CLOSED, chargeSettled, pollUntil } from "../../lib/settle";
 import { useAppEvents } from "../../state/events";
 import { colors } from "../../theme/tokens";
+import { AgentAvatar } from "../../ui/AgentAvatar";
 import {
   Button,
   Card,
@@ -24,6 +19,8 @@ import {
   StatusChip,
   ui,
 } from "../../ui/kit";
+import { ChargeActions } from "../../ui/QuickActions";
+import { Text } from "../../ui/Text";
 
 const ATTENDANCE: Record<Charge["attendance"], string> = {
   scheduled: "Agendada",
@@ -142,9 +139,12 @@ export default function CobroDetalle() {
         </Text>
         <StatusChip status={c.status} />
         {verified && c.verifiedAt ? (
-          <Text style={s.verified}>
-            Confirmado por el banco el {formatDateTime(c.verifiedAt)}
-          </Text>
+          <View style={s.signed}>
+            <AgentAvatar id="banco" size={30} background={colors.bg} />
+            <Text style={s.verified}>
+              Lo confirmó El Banco el {formatDateTime(c.verifiedAt)}
+            </Text>
+          </View>
         ) : (
           <Text style={ui.ink2}>
             Todavía no hay confirmación del banco. Una captura o un «ya pagué»
@@ -196,6 +196,8 @@ export default function CobroDetalle() {
         ) : null}
       </Card>
 
+      <ChargeActions charge={c} />
+
       {error ? <ErrorBox message={error} /> : null}
 
       {queued ? (
@@ -246,6 +248,7 @@ const s = StyleSheet.create({
     letterSpacing: -1,
     fontVariant: ["tabular-nums"],
   },
+  signed: { flexDirection: "row", alignItems: "center", gap: 10 },
   verified: { color: colors.accent, fontSize: 15, fontWeight: "600" },
   link: { color: colors.accent, fontSize: 15, fontWeight: "600" },
   actions: { gap: 10 },

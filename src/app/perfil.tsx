@@ -7,7 +7,6 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from "react-native";
 import { api } from "../api/client";
@@ -24,6 +23,7 @@ import {
 import { colors } from "../theme/tokens";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
 import { ProfileFields } from "../ui/ProfileFields";
+import { Text } from "../ui/Text";
 
 type Profile = NonNullable<Me["profile"]>;
 
@@ -133,7 +133,7 @@ export default function Perfil() {
         {bankChange ? (
           <Text style={s.warn}>
             Al cambiar la CLABE o el titular volvemos a registrar tu cuenta con
-            el banco y te avisamos por WhatsApp.
+            el banco y te avisamos aquí, en la app.
           </Text>
         ) : null}
         {error ? <ErrorBox message={error} /> : null}

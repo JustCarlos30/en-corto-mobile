@@ -4,7 +4,6 @@ import {
   FlatList,
   RefreshControl,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
@@ -23,6 +22,7 @@ import {
   Title,
   ui,
 } from "../../ui/kit";
+import { Text } from "../../ui/Text";
 
 function PatientRow({ p }: { p: Patient }) {
   return (
@@ -105,9 +105,14 @@ export default function Pacientes() {
             />
           ) : (
             <Empty
-              title="Todavía no tienes pacientes."
-              text="Agrégalos aquí o desde el panel."
-            />
+              title="Agrega tu primer paciente."
+              text="Con su nombre y su WhatsApp ya le puedes mandar un cobro."
+            >
+              <Button
+                label="Agregar paciente"
+                onPress={() => router.push("/paciente/nuevo")}
+              />
+            </Empty>
           )
         }
         ListFooterComponent={

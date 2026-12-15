@@ -1,18 +1,15 @@
 import { router, useFocusEffect } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
 import { type ReactNode, useCallback, useState } from "react";
 import {
   RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from "react-native";
-import { api } from "../../api/client";
+import { api, mockControls } from "../../api/client";
 import { API_MOCK } from "../../api/config";
 import { call, errorMessage } from "../../api/errors";
-import type { BankStatus, Connection } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { formatMoney, formatPhone, relativeAgo } from "../../lib/format";
 import {
@@ -20,8 +17,11 @@ import {
   type PushPrefKey,
   withPrefDefaults,
 } from "../../lib/notifications";
+import { useUnreadAlerts } from "../../state/alerts";
 import { useAuth } from "../../state/auth";
 import { colors } from "../../theme/tokens";
+import { BankCard } from "../../ui/BankCard";
+import { CalendarCard } from "../../ui/CalendarCard";
 import {
   Button,
   Card,
@@ -34,52 +34,7 @@ import {
   Title,
   ui,
 } from "../../ui/kit";
-
-const BANK: Record<
-  BankStatus,
-  { label: string; tone: "ok" | "wait" | "bad"; text: string }
-> = {
-  "por-registrar": {
-    label: "Por registrar",
-    tone: "wait",
-    text: "Estamos registrando tu CLABE con el banco.",
-  },
-  registrando: {
-    label: "Registrando",
-    tone: "wait",
-    text: "Estamos registrando tu CLABE con el banco.",
-  },
-  pendiente: {
-    label: "En revisión",
-    tone: "wait",
-    text: "El banco está revisando tu cuenta.",
-  },
-  activa: {
-    label: "Activa",
-    tone: "ok",
-    text: "Tus cobros llegan a esta cuenta.",
-  },
-  rechazada: {
-    label: "Rechazada",
-    tone: "bad",
-    text: "El banco rechazó la cuenta. Revisa la CLABE y el titular.",
-  },
-  "pendiente-manual": {
-    label: "En revisión",
-    tone: "wait",
-    text: "Revisamos tu cuenta a mano; te avisamos por WhatsApp.",
-  },
-};
-
-const CONNECTION: Record<
-  Connection["state"],
-  { label: string; tone: "ok" | "wait" | "off" | "bad" }
-> = {
-  active: { label: "Conectada", tone: "ok" },
-  closing: { label: "Desconectando…", tone: "wait" },
-  invalid: { label: "Hay que reconectar", tone: "bad" },
-  disconnected: { label: "Sin conectar", tone: "off" },
-};
+import { Text } from "../../ui/Text";
 
 function Row({ children }: { children: ReactNode }) {
   return <View style={s.row}>{children}</View>;
@@ -88,19 +43,20 @@ function Row({ children }: { children: ReactNode }) {
 export default function Ajustes() {
   const { logout } = useAuth();
   const me = useApi(() => call(api.GET("/me")), []);
-  const conns = useApi(() => call(api.GET("/connections")), []);
   const prefs = useApi(() => call(api.GET("/notifications/preferences")), []);
   const sessions = useApi(() => call(api.GET("/auth/sessions")), []);
   const memory = useApi(() => call(api.GET("/memory")), []);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  // Al volver del navegador (Google) o del perfil, refresca lo que pudo cambiar.
+  const unread = useUnreadAlerts();
+  const [offline, setOffline] = useState(false);
+
+  // Al volver del perfil, refresca lo que pudo cambiar.
   useFocusEffect(
     useCallback(() => {
       void me.reload({ silent: true });
-      void conns.reload({ silent: true });
-    }, [me.reload, conns.reload]),
+    }, [me.reload]),
   );
 
   async function act(key: string, fn: () => Promise<unknown>) {
@@ -114,28 +70,6 @@ export default function Ajustes() {
       setBusy(null);
     }
   }
-
-  const connect = (c: Connection) =>
-    act(`conn-${c.provider}`, async () => {
-      const { url } = await call(
-        api.POST("/connections/{provider}/connect", {
-          params: { path: { provider: c.provider } },
-        }),
-      );
-      // Se abre en el navegador del sistema: la autorización ocurre con Google, no en la app.
-      await WebBrowser.openBrowserAsync(url);
-      await conns.reload({ silent: true });
-    });
-
-  const disconnect = (c: Connection) =>
-    act(`conn-${c.provider}`, async () => {
-      await call(
-        api.POST("/connections/{provider}/disconnect", {
-          params: { path: { provider: c.provider } },
-        }),
-      );
-      await conns.reload({ silent: true });
-    });
 
   const setPref = (key: PushPrefKey, value: boolean) =>
     act(`pref-${key}`, async () => {
@@ -169,14 +103,12 @@ export default function Ajustes() {
 
   const reloadAll = () => {
     void me.reload();
-    void conns.reload({ silent: true });
     void prefs.reload({ silent: true });
     void sessions.reload({ silent: true });
     void memory.reload({ silent: true });
   };
 
   const profile = me.data?.profile;
-  const bank = me.data?.bank ? BANK[me.data.bank.status] : null;
   const p = withPrefDefaults(prefs.data);
 
   return (
@@ -247,66 +179,43 @@ export default function Ajustes() {
         )}
       </Section>
 
-      {profile && bank ? (
-        <Section title="Cuenta para cobrar">
-          <Card style={ui.gapS}>
-            <Row>
-              <Text style={ui.strong}>CLABE {profile.clabeMasked}</Text>
-              <Chip label={bank.label} tone={bank.tone} />
-            </Row>
-            <Text style={ui.ink2}>{profile.holder}</Text>
-            <Text style={ui.ink3}>{bank.text}</Text>
-          </Card>
+      {profile ? (
+        <Section title="Tu cuenta bancaria">
+          <BankCard />
         </Section>
       ) : null}
 
-      <Section title="Conexiones">
-        {conns.loading ? (
-          <Loading />
-        ) : conns.data && !conns.data.available ? (
-          <Empty title="Las conexiones no están disponibles por ahora." />
-        ) : conns.data ? (
-          conns.data.items.map((c) => {
-            const st = CONNECTION[c.state];
-            return (
-              <Card key={c.provider} style={ui.gapS}>
-                <Row>
-                  <Text style={ui.strong}>{c.name}</Text>
-                  <Chip label={st.label} tone={st.tone} />
-                </Row>
-                {c.account ? <Text style={ui.ink2}>{c.account}</Text> : null}
-                <Text style={ui.ink3}>
-                  Solo leo tu agenda para saber quién tiene cita. No muevo nada.
-                </Text>
-                {c.state === "active" ? (
-                  <Button
-                    label="Desconectar"
-                    kind="secondary"
-                    compact
-                    onPress={() => disconnect(c)}
-                    busy={busy === `conn-${c.provider}`}
-                  />
-                ) : c.state !== "closing" ? (
-                  <Button
-                    label={c.state === "invalid" ? "Reconectar" : "Conectar"}
-                    compact
-                    hint="Abre el navegador para autorizar con Google"
-                    onPress={() => connect(c)}
-                    busy={busy === `conn-${c.provider}`}
-                  />
-                ) : null}
-              </Card>
-            );
-          })
-        ) : (
-          <ErrorBox
-            message={conns.error ?? "No se pudo cargar."}
-            onRetry={() => conns.reload()}
-          />
-        )}
+      <Section title="Tu calendario">
+        <CalendarCard />
       </Section>
 
-      <Section title="Avisos en este teléfono">
+      <Section title="Tu equipo">
+        <Card style={ui.gapS}>
+          <Text style={ui.ink2}>
+            Quién propone qué en cada plan y qué no hace sin tu aprobación.
+          </Text>
+          <Button
+            label="Ver Tu equipo"
+            kind="secondary"
+            compact
+            onPress={() => router.push("/equipo")}
+          />
+        </Card>
+        <Card style={ui.gapS}>
+          <Text style={ui.ink2}>
+            Lo que tus pacientes hacen en WhatsApp: pagos, mensajes y cambios de
+            cita.
+          </Text>
+          <Button
+            label={unread > 0 ? `Ver avisos (${unread} nuevos)` : "Ver avisos"}
+            kind="secondary"
+            compact
+            onPress={() => router.push("/avisos")}
+          />
+        </Card>
+      </Section>
+
+      <Section title="Notificaciones en este teléfono">
         {prefs.loading ? (
           <Loading />
         ) : prefs.error && !prefs.data ? (
@@ -408,9 +317,29 @@ export default function Ajustes() {
           busy={busy === "logout"}
         />
         {API_MOCK ? (
-          <Text style={s.demo}>
-            Modo demo: los datos se reinician al cerrar la app.
-          </Text>
+          <>
+            <View style={s.pref}>
+              <View style={ui.grow}>
+                <Text style={ui.ink2}>Demo: simular «no disponible»</Text>
+                <Text style={ui.ink3}>
+                  El servidor responde 503 con Retry-After.
+                </Text>
+              </View>
+              <Switch
+                value={offline}
+                onValueChange={(v) => {
+                  setOffline(v);
+                  mockControls?.setUnavailable(v);
+                }}
+                accessibilityLabel="Demo: simular servidor no disponible"
+                trackColor={{ true: colors.accent, false: colors.line }}
+                thumbColor={colors.ink}
+              />
+            </View>
+            <Text style={s.demo}>
+              Modo demo: los datos se reinician al cerrar la app.
+            </Text>
+          </>
         ) : null}
       </View>
     </ScrollView>

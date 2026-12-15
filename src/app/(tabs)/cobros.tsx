@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { api } from "../../api/client";
 import { call } from "../../api/errors";
 import type { Charge, Payment } from "../../api/types";
@@ -19,6 +19,7 @@ import {
   ui,
 } from "../../ui/kit";
 import { ChargeRow } from "../../ui/rows";
+import { Text } from "../../ui/Text";
 
 type Range = "hoy" | "7" | "30" | "todo";
 const RANGES: { value: Range; label: string }[] = [

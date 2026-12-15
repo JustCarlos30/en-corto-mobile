@@ -1,15 +1,25 @@
 // Banner dentro de la app para un aviso que llega con la app abierta. Tocarlo
 // abre lo mismo que el aviso del sistema; se va solo a los pocos segundos.
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { push, usePushBanner } from "../push";
+import { paidMoments, usePaidMoment } from "../state/paid";
 import { colors, radius } from "../theme/tokens";
+import { Text } from "./Text";
 
 export function PushBanner() {
   const banner = usePushBanner();
   const insets = useSafeAreaInsets();
+  usePaidMoment(); // se vuelve a evaluar cuando cambia el «¡Ya cayó!»
   if (!banner) return null;
   const paid = banner.data.type === "payment.verified";
+  // Un pago que ya se celebra a pantalla completa no repite el aviso.
+  if (
+    banner.data.type === "payment.verified" &&
+    banner.data.chargeId &&
+    paidMoments.has(banner.data.chargeId)
+  )
+    return null;
   return (
     <View
       pointerEvents="box-none"
@@ -38,7 +48,7 @@ export function PushBanner() {
           onPress={() => push.dismiss()}
           accessibilityRole="button"
           accessibilityLabel="Cerrar aviso"
-          hitSlop={12}
+          style={s.closeBtn}
         >
           <Text style={s.close}>×</Text>
         </Pressable>
@@ -66,5 +76,12 @@ const s = StyleSheet.create({
   titlePaid: { color: colors.accent },
   body: { color: colors.ink2, fontSize: 14 },
   action: { color: colors.accent, fontSize: 14, fontWeight: "600" },
-  close: { color: colors.ink3, fontSize: 20, lineHeight: 20 },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: -8,
+  },
+  close: { color: colors.ink2, fontSize: 24, lineHeight: 26 },
 });

@@ -1,15 +1,25 @@
 // Avisos push (DECISIONS D5, esquema `PushData` del contrato). Lógica pura:
 // qué pantalla abre cada tipo y qué preferencia lo controla. Sin Expo para
 // poder probarse en Node; `src/push.ts` la conecta con expo-notifications.
-import type { NotificationPreferences, PushData, PushType } from "../api/types";
+import type {
+  NotificationPreferences,
+  PatientAlertKind,
+  PushData,
+  PushType,
+} from "../api/types";
 
-export type PushPrefKey = "paymentVerified" | "planCreated" | "chatMessage";
+export type PushPrefKey =
+  | "paymentVerified"
+  | "planCreated"
+  | "chatMessage"
+  | "patientAlert";
 
 /** Cada tipo de push respeta su preferencia (D5). */
 export const PREF_FOR_PUSH: Record<PushType, PushPrefKey> = {
   "payment.verified": "paymentVerified",
   "plan.created": "planCreated",
   "chat.message": "chatMessage",
+  "patient.alert": "patientAlert",
 };
 
 /**
@@ -32,14 +42,20 @@ export const PUSH_PREFS: readonly {
   {
     key: "planCreated",
     type: "plan.created",
-    label: "Planes por aprobar",
+    label: "Lo que tu equipo propone",
     help: "Cuando hay un plan esperando tu sí.",
   },
   {
     key: "chatMessage",
     type: "chat.message",
-    label: "Respuestas del asistente",
-    help: "Cuando el asistente te contesta en el chat.",
+    label: "Respuestas de En Corto",
+    help: "Cuando En Corto te contesta en el chat.",
+  },
+  {
+    key: "patientAlert",
+    type: "patient.alert",
+    label: "Avisos de tus pacientes",
+    help: "Cuando un paciente paga, te escribe o pide cambiar su cita.",
   },
 ];
 
@@ -49,6 +65,7 @@ export const PREF_DEFAULTS: Required<NotificationPreferences> = {
   planCreated: true,
   chatMessage: true,
   chargeUpdated: false,
+  patientAlert: true,
 };
 
 export function withPrefDefaults(
@@ -71,6 +88,21 @@ export function prefPatch(
   value: boolean,
 ): NotificationPreferences {
   return { [key]: value };
+}
+
+export const ALERT_KINDS: readonly PatientAlertKind[] = [
+  "payment_sent",
+  "payment_failed",
+  "payment_unknown",
+  "patient_message",
+  "move_requested",
+  "move_released",
+  "attendance_confirmed",
+];
+
+/** El `kind` si lo conocemos; los nuevos del backend se ignoran sin romper. */
+export function alertKind(v: unknown): PatientAlertKind | undefined {
+  return ALERT_KINDS.find((k) => k === v);
 }
 
 const TYPES = new Set<string>(Object.keys(PREF_FOR_PUSH));
@@ -97,6 +129,19 @@ export function parsePushData(data: unknown): PushData | null {
     const planId = id(d.planId);
     return planId ? { type, planId } : null;
   }
+  if (type === "patient.alert") {
+    // Un `kind` que no conocemos se ignora, pero el aviso sigue abriendo el cobro.
+    const chargeId = id(d.chargeId);
+    if (!chargeId) return null;
+    const planId = id(d.planId);
+    const kind = alertKind(d.kind);
+    return {
+      type,
+      chargeId,
+      ...(planId ? { planId } : {}),
+      ...(kind ? { kind } : {}),
+    };
+  }
   const messageId = id(d.messageId);
   return messageId ? { type, messageId } : { type };
 }
@@ -121,6 +166,13 @@ export function routeForPush(data: PushData): PushRoute {
       return data.messageId
         ? { pathname: "/chat", params: { message: data.messageId } }
         : { pathname: "/chat" };
+    case "patient.alert":
+      // Con plan «Mover cita» por aprobar abre Planes; si no, el cobro.
+      if (data.planId)
+        return { pathname: "/planes", params: { plan: data.planId } };
+      return data.chargeId
+        ? { pathname: "/cobro/[id]", params: { id: data.chargeId } }
+        : { pathname: "/avisos" };
   }
 }
 
@@ -149,6 +201,8 @@ export function bannerAction(type: PushType): string {
       return "Revisar plan";
     case "chat.message":
       return "Abrir chat";
+    case "patient.alert":
+      return "Ver aviso";
   }
 }
 

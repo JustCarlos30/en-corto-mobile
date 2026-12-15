@@ -10,7 +10,9 @@ import type { SseFetch } from "./sse";
 import { createRefreshStorage } from "./storage";
 import type { paths } from "./types";
 
-const mock = API_MOCK ? createMockServer({ baseUrl: API_BASE }) : null;
+const mock = API_MOCK
+  ? createMockServer({ baseUrl: API_BASE, patientScenario: true })
+  : null;
 
 export const session = createSession({
   baseUrl: API_BASE,
@@ -33,5 +35,17 @@ export const sseFetch: SseFetch = mock
 
 /** Modo demo: pushes que «manda el worker» simulado; null fuera de la demo. */
 export const mockPushes = mock ? mock.onPush : null;
+
+/**
+ * Modo demo: lo que en real hacen Google y el navegador del sistema, y el
+ * apagón del servidor. Null fuera de la demo.
+ */
+export const mockControls = mock
+  ? {
+      /** `url` de connect + resultado elegido → la URL de vuelta `encorto://conexion?…`. */
+      authorize: mock.authorize,
+      setUnavailable: mock.setUnavailable,
+    }
+  : null;
 
 export { API_MOCK };

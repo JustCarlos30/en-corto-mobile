@@ -1,6 +1,6 @@
 // Push con Expo (DECISIONS D5): registra el token con POST /v1/devices y
-// atiende los tres tipos de `PushData` (payment.verified, plan.created,
-// chat.message). El worker manda el push; aquí solo se registra, se muestra y
+// atiende los cuatro tipos de `PushData` (payment.verified, plan.created,
+// chat.message, patient.alert). El worker manda el push; aquí solo se registra, se muestra y
 // se navega. La lógica vive en lib/push-controller.ts (probada en Node).
 import Constants from "expo-constants";
 import * as Device from "expo-device";
@@ -11,6 +11,8 @@ import { Platform } from "react-native";
 import { api, mockPushes } from "./api/client";
 import { API_MOCK } from "./api/config";
 import { type Banner, createPushController } from "./lib/push-controller";
+import { alerts } from "./state/alerts";
+import { paidMoments } from "./state/paid";
 
 // Con la app abierta no se muestra el banner del sistema: lo reemplaza el
 // banner propio (ui/PushBanner.tsx), que respeta la navegación de la app.
@@ -25,6 +27,10 @@ Notifications.setNotificationHandler({
 
 export const push = createPushController({
   navigate: (route) => router.push(route as never),
+  // Tocar el aviso de un pago también muestra su «¡Ya cayó!».
+  onPayment: (chargeId) => paidMoments.show({ chargeId, source: "push" }),
+  // Los avisos de pacientes que llegan por push (app cerrada) también van a Avisos.
+  onAlert: (data, key) => alerts.addFromPush(data, key),
 });
 
 // Los listeners se registran al cargar el módulo (antes de montar la

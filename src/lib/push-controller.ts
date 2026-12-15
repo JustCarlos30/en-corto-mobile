@@ -37,6 +37,16 @@ export interface Banner {
 
 export interface PushControllerOptions {
   navigate(route: PushRoute): void;
+  /**
+   * Se tocó un aviso de pago confirmado (`payment.verified`): la app muestra su
+   * «¡Ya cayó!». Igual que la ruta, espera a que haya sesión y navegación.
+   */
+  onPayment?(chargeId: string): void;
+  /**
+   * Llegó o se tocó un aviso de un paciente (`patient.alert`): la app lo suma a
+   * «Avisos» (con la app cerrada solo el push lo trae; el SSE no).
+   */
+  onAlert?(data: PushData, key: string): void;
   /** Cuánto dura el banner a la vista (ms). */
   bannerMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -54,6 +64,7 @@ export function createPushController(opts: PushControllerOptions) {
   const listeners = new Set<() => void>();
   let ready = false;
   let pending: PushRoute | null = null;
+  let pendingPayment: string | null = null;
   let banner: Banner | null = null;
   let timer: unknown = null;
 
@@ -64,6 +75,13 @@ export function createPushController(opts: PushControllerOptions) {
   function go(route: PushRoute) {
     if (ready) opts.navigate(route);
     else pending = route;
+  }
+
+  function opened(data: PushData) {
+    go(routeForPush(data));
+    if (data.type !== "payment.verified" || !data.chargeId) return;
+    if (ready) opts.onPayment?.(data.chargeId);
+    else pendingPayment = data.chargeId;
   }
 
   function dismiss() {
@@ -82,7 +100,9 @@ export function createPushController(opts: PushControllerOptions) {
       const data = parsePushData(r.notification.request.content.data);
       if (!data || !fresh(r.notification.request.identifier)) return false;
       if (banner?.key === r.notification.request.identifier) dismiss();
-      go(routeForPush(data));
+      if (data.type === "patient.alert")
+        opts.onAlert?.(data, r.notification.request.identifier);
+      opened(data);
       return true;
     },
 
@@ -90,6 +110,8 @@ export function createPushController(opts: PushControllerOptions) {
     handleForeground(n: NotificationLike): boolean {
       const data = parsePushData(n.request.content.data);
       if (!data || !ready) return false;
+      if (data.type === "patient.alert")
+        opts.onAlert?.(data, n.request.identifier);
       if (timer !== null) clearTimer(timer);
       banner = {
         key: n.request.identifier,
@@ -109,10 +131,16 @@ export function createPushController(opts: PushControllerOptions) {
       if (!b) return;
       fresh(b.key);
       dismiss();
-      go(routeForPush(b.data));
+      opened(b.data);
     },
 
     dismiss,
+
+    /** Ya se decidió ese plan: su aviso «por aprobar» sobra. */
+    dismissPlan(planId: string) {
+      const d = banner?.data;
+      if (d && d.type === "plan.created" && d.planId === planId) dismiss();
+    },
 
     /** Hay sesión de operadora y la navegación ya está montada. */
     setReady(value: boolean) {
@@ -125,6 +153,11 @@ export function createPushController(opts: PushControllerOptions) {
         const route = pending;
         pending = null;
         opts.navigate(route);
+      }
+      if (pendingPayment) {
+        const chargeId = pendingPayment;
+        pendingPayment = null;
+        opts.onPayment?.(chargeId);
       }
     },
 

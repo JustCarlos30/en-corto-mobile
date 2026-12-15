@@ -89,10 +89,10 @@ export type Tone = "ok" | "wait" | "off" | "bad";
 
 const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
   verified: { label: "¡Ya cayó!", tone: "ok" },
-  pending: { label: "Pendiente", tone: "wait" },
+  pending: { label: "Esperando al banco", tone: "wait" },
   offered: { label: "Ofrecido", tone: "wait" },
   sending: { label: "Enviando", tone: "wait" },
-  draft: { label: "Borrador", tone: "off" },
+  draft: { label: "Sin cobrar", tone: "off" },
   unknown: { label: "Por confirmar", tone: "wait" },
   expired: { label: "Vencido", tone: "bad" },
   rejected: { label: "Rechazado", tone: "bad" },

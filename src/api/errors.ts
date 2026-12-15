@@ -12,12 +12,20 @@ export class ApiError extends Error {
   }
 }
 
+/** Texto de «no disponible por ahora»: el api respondió 503 `unavailable`. */
+export const UNAVAILABLE_MESSAGE =
+  "No disponible por ahora. Reintenta en un momento.";
+
+export function isUnavailableMessage(message: string): boolean {
+  return message === UNAVAILABLE_MESSAGE;
+}
+
 const FALLBACK: Partial<Record<number, string>> = {
   401: "Tu sesión terminó. Vuelve a entrar.",
   404: "No lo encontramos.",
   409: "Esto cambió mientras tanto. Actualiza e intenta otra vez.",
   429: "Demasiados intentos. Espera un momento.",
-  503: "El servicio no está disponible por ahora.",
+  503: UNAVAILABLE_MESSAGE,
 };
 
 type Result<T> = { data?: T; error?: unknown; response: Response };
@@ -47,11 +55,16 @@ export async function callWithStatus<T>(
     error?: { code?: ErrorCode; message?: string };
   };
   const retry = Number(response.headers.get("retry-after"));
+  // Cualquier ruta puede responder 503 `unavailable` con Retry-After: no es un
+  // error de la app, así que siempre se dice igual y con calma.
+  const unavailable = response.status === 503;
   throw new ApiError(
-    body.error?.code ?? "unavailable",
-    body.error?.message ??
-      FALLBACK[response.status] ??
-      "Algo salió mal. Intenta otra vez.",
+    unavailable ? "unavailable" : (body.error?.code ?? "unavailable"),
+    unavailable
+      ? UNAVAILABLE_MESSAGE
+      : (body.error?.message ??
+          FALLBACK[response.status] ??
+          "Algo salió mal. Intenta otra vez."),
     response.status,
     Number.isFinite(retry) && retry > 0 ? retry : undefined,
   );

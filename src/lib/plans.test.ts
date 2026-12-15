@@ -4,8 +4,15 @@ import {
   approvalBody,
   formatCountdown,
   isActionable,
+  isWarning,
+  pendingSummary,
+  plainText,
+  planEndedTitle,
+  planOrigin,
   remainingMs,
   selectableSteps,
+  sortPending,
+  stepBadge,
   toggleStep,
 } from "./plans";
 
@@ -93,5 +100,116 @@ describe("vigencia", () => {
     expect(formatCountdown(59_500)).toBe("1:00");
     expect(formatCountdown(3_720_000)).toBe("1 h 02 min");
     expect(formatCountdown(0)).toBe("0:00");
+  });
+});
+
+describe("varios planes pendientes", () => {
+  const mk = (id: string, source: Plan["source"], expiresAt: string): Plan => ({
+    id,
+    status: "pending",
+    source,
+    createdAt: "2026-12-14T16:00:00.000Z",
+    expiresAt,
+    steps: [{ n: 1, kind: "move", summary: "x", state: "pending" }],
+  });
+  const mine = mk("a", "app", "2026-12-14T16:30:00.000Z");
+  const early = mk("b", "patient", "2026-12-14T16:40:00.000Z");
+  const late = mk("c", "patient", "2026-12-14T17:30:00.000Z");
+
+  it("marca el pedido del paciente aparte", () => {
+    expect(planOrigin(early)).toEqual({
+      label: "Pedido de tu paciente",
+      patientRequest: true,
+    });
+    expect(planOrigin(mine).patientRequest).toBe(false);
+    expect(planOrigin({ ...mine, source: "assistant" }).label).toBe(
+      "Lo propuso En Corto",
+    );
+  });
+
+  it("ordena: pacientes primero, y el que vence antes", () => {
+    expect(sortPending([mine, late, early]).map((p) => p.id)).toEqual([
+      "b",
+      "c",
+      "a",
+    ]);
+  });
+
+  it("resume uno o varios", () => {
+    expect(pendingSummary([mine]).title).toBe(
+      "Tu equipo propone algo por aprobar",
+    );
+    expect(pendingSummary([early]).text).toMatch(/Un paciente pidió/);
+    const many = pendingSummary([mine, early, late]);
+    expect(many.title).toBe("Tu equipo propone 3 cosas por aprobar");
+    expect(many.text).toMatch(/2 son pacientes/);
+    expect(pendingSummary([mine, early]).text).toMatch(/Uno es un paciente/);
+  });
+
+  it("avisa de resultados con advertencia o fallidos", () => {
+    expect(isWarning({ state: "done", result: "Listo." })).toBe(false);
+    expect(
+      isWarning({
+        state: "done",
+        result: "⚠️ No le avisé a Ana. Avísale tú del nuevo horario.",
+      }),
+    ).toBe(true);
+    expect(isWarning({ state: "failed", result: "⚠️ No moví la cita: x" })).toBe(
+      true,
+    );
+    expect(isWarning({ state: "failed" })).toBe(true);
+  });
+});
+
+describe("plainText", () => {
+  it("quita la negrita de WhatsApp y deja el resto igual", () => {
+    expect(plainText("No le escribí a *Ana López*: ventana cerrada.")).toBe(
+      "No le escribí a Ana López: ventana cerrada.",
+    );
+    expect(plainText("Paso 1: 2 * 3 sin pares")).toBe(
+      "Paso 1: 2 * 3 sin pares",
+    );
+  });
+});
+
+describe("etapas visibles", () => {
+  it("cobro mandado no es «Hecho» y el recordatorio programado dice la hora", () => {
+    expect(stepBadge({ kind: "charge", state: "pending" }).label).toBe(
+      "Por aprobar",
+    );
+    expect(stepBadge({ kind: "chargeNew", state: "done" }).label).toBe(
+      "Mandado, esperando al banco",
+    );
+    expect(
+      stepBadge({
+        kind: "remind",
+        state: "done",
+        result: "Programado para 18:00.",
+      }).label,
+    ).toBe("Programado para 18:00");
+    expect(
+      stepBadge({ kind: "remind", state: "done", result: "Le escribí a Ana." })
+        .label,
+    ).toBe("Hecho");
+    expect(stepBadge({ kind: "move", state: "failed" }).tone).toBe("bad");
+  });
+
+  it("distingue reemplazado de vencido", () => {
+    const now = Date.parse("2026-12-14T12:00:00Z");
+    expect(
+      planEndedTitle(
+        { status: "expired", expiresAt: "2026-12-14T12:20:00Z" },
+        now,
+      ),
+    ).toMatch(/Reemplazado por un plan nuevo/);
+    expect(
+      planEndedTitle(
+        { status: "expired", expiresAt: "2026-12-14T11:30:00Z" },
+        now,
+      ),
+    ).toMatch(/venció/);
+    expect(planEndedTitle({ status: "done", expiresAt: "" }, now)).toMatch(
+      /Listo/,
+    );
   });
 });

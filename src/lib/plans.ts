@@ -56,3 +56,133 @@ export function formatCountdown(ms: number): string {
   if (h > 0) return `${h} h ${String(m).padStart(2, "0")} min`;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
+
+/** Pedido de un paciente («Mover cita»): lo propone el paciente, no tú. */
+export function isPatientRequest(plan: Plan): boolean {
+  return plan.source === "patient";
+}
+
+export interface PlanOrigin {
+  label: string;
+  /** Un pedido del paciente se marca aparte para que no se confunda con lo tuyo. */
+  patientRequest: boolean;
+}
+
+export function planOrigin(plan: Plan): PlanOrigin {
+  switch (plan.source) {
+    case "patient":
+      return { label: "Pedido de tu paciente", patientRequest: true };
+    case "app":
+      return { label: "Lo armaste en la app", patientRequest: false };
+    default:
+      return { label: "Lo propuso En Corto", patientRequest: false };
+  }
+}
+
+/**
+ * Pendientes ordenados: primero los pedidos de pacientes (vencen antes y hay
+ * alguien esperando), luego lo tuyo; dentro de cada grupo, el que vence antes.
+ */
+export function sortPending(plans: readonly Plan[]): Plan[] {
+  return [...plans].sort((a, b) => {
+    const pa = isPatientRequest(a) ? 0 : 1;
+    const pb = isPatientRequest(b) ? 0 : 1;
+    return pa - pb || a.expiresAt.localeCompare(b.expiresAt);
+  });
+}
+
+/** El texto del aviso de «Hoy» para uno o varios planes por aprobar. */
+export function pendingSummary(plans: readonly Plan[]): {
+  title: string;
+  text: string;
+} {
+  const n = plans.length;
+  const requests = plans.filter(isPatientRequest).length;
+  const title =
+    n === 1
+      ? "Tu equipo propone algo por aprobar"
+      : `Tu equipo propone ${n} cosas por aprobar`;
+  const parts: string[] = [];
+  if (requests === 1 && n === 1)
+    parts.push("Un paciente pidió cambiar su cita.");
+  else if (requests === 1)
+    parts.push("Uno es un paciente que pidió cambiar su cita.");
+  else if (requests > 1)
+    parts.push(`${requests} son pacientes que pidieron cambiar su cita.`);
+  parts.push(
+    n === 1
+      ? "Nada se hace hasta que lo apruebes. Toca para revisarlo."
+      : "Nada se hace hasta que los apruebes. Toca para revisarlos.",
+  );
+  return { title, text: parts.join(" ") };
+}
+
+/** 409 al aprobar o rechazar: venció, ya se decidió o lo reemplazó otro. */
+export const PLAN_STALE_MESSAGE =
+  "Este plan ya no está vigente: venció, ya se decidió o lo reemplazó otro más nuevo. Lo actualizo.";
+
+/**
+ * El servidor escribe los textos para WhatsApp: `*Alias*` es negrita ahí pero
+ * en la app se vería con asteriscos. Se quitan solo esos pares, el resto va igual.
+ */
+export function plainText(text: string): string {
+  return text.replace(/\*([^*\n]+)\*/g, "$1");
+}
+
+/** Un resultado de paso que trae aviso (`done` con «⚠️ …» o `failed`). */
+export function isWarning(step: { state: string; result?: string }): boolean {
+  return (
+    step.state === "failed" ||
+    (step.result?.trimStart().startsWith("⚠️") ?? false)
+  );
+}
+
+/**
+ * Las tres etapas de un cobro o recordatorio, con las mismas palabras en todas
+ * partes: «Por aprobar» → «Mandado, esperando al banco» (o «Programado para
+ * HH:MM») → «¡Ya cayó!». Un paso `done` de cobro todavía no es un pago.
+ */
+export interface StepBadge {
+  label: string;
+  tone: "ok" | "wait" | "off" | "bad";
+}
+
+export function stepBadge(step: {
+  kind: string;
+  state: string;
+  result?: string;
+}): StepBadge {
+  if (step.state === "pending") return { label: "Por aprobar", tone: "wait" };
+  if (step.state === "failed") return { label: "No se hizo", tone: "bad" };
+  if (step.state === "skipped") return { label: "Omitido", tone: "off" };
+  const scheduled = /^Programado para (\d{1,2}:\d{2})/.exec(step.result ?? "");
+  if (scheduled)
+    return { label: `Programado para ${scheduled[1]}`, tone: "wait" };
+  if (step.kind === "charge" || step.kind === "chargeNew")
+    return { label: "Mandado, esperando al banco", tone: "wait" };
+  return { label: "Hecho", tone: "ok" };
+}
+
+/** Por qué un plan ya no está por aprobar, sin confundir vencido con reemplazado. */
+export function planEndedTitle(
+  plan: { status: string; expiresAt: string },
+  now: number,
+): string {
+  if (plan.status === "done") return "Listo. Así quedó:";
+  if (plan.status === "rejected")
+    return "Rechazaste este plan. No se hizo nada.";
+  return Date.parse(plan.expiresAt) > now
+    ? "Reemplazado por un plan nuevo. No se hizo nada."
+    : "Este plan venció. No se hizo nada.";
+}
+
+/** Etiqueta corta del estado de un plan, con «Reemplazado» cuando lo fue. */
+export function planStatusLabel(
+  plan: { status: string; expiresAt: string },
+  now: number,
+): string {
+  if (plan.status === "pending") return "Por aprobar";
+  if (plan.status === "done") return "Aprobado";
+  if (plan.status === "rejected") return "Rechazado";
+  return Date.parse(plan.expiresAt) > now ? "Reemplazado" : "Venció";
+}

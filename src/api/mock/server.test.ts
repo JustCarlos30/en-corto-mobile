@@ -91,7 +91,7 @@ describe("API simulada", () => {
     expect(items).toHaveLength(12);
     expect(items.every((c) => c.amountMinor === 55_000)).toBe(true);
     const pending = items.filter((c) => c.status !== "verified");
-    expect(pending.map((c) => c.patient.alias)).toEqual(["Luis Hernández"]);
+    expect(pending.map((c) => c.patient.alias)).toEqual(["Luis Peña"]);
   });
 });
 
@@ -113,6 +113,10 @@ async function signIn(server: ReturnType<typeof createMockServer>) {
     );
 }
 
+/** Una hora en el futuro, con zona de México, como lo manda la app. */
+const soon = () =>
+  `${new Date(Date.now() + 3_600_000 - 6 * 3_600_000).toISOString().slice(0, 19)}-06:00`;
+
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 
 describe("API simulada: push y eventos del contrato final", () => {
@@ -130,7 +134,7 @@ describe("API simulada: push y eventos del contrato final", () => {
 
     await req("/chat/messages", {
       method: "POST",
-      body: { text: "Recuérdale a Luis" },
+      body: { text: "Recuérdale a Luis Peña" },
     });
     await tick();
     const plan = pushes.find((p) => p.data.type === "plan.created");
@@ -180,14 +184,14 @@ describe("API simulada: push y eventos del contrato final", () => {
     const first = (await (
       await req("/plans", {
         method: "POST",
-        body: { steps: ["Recordar a Luis su pago"] },
+        body: { steps: [`Recordar c-hoy-7 | ${soon()}`] },
       })
     ).json()) as { id: string };
     // Un plan nuevo reemplaza al anterior: vence.
     const second = (await (
       await req("/plans", {
         method: "POST",
-        body: { steps: ["Recordar a Rosa su pago"] },
+        body: { steps: [`Recordar c-hoy-7 | ${soon()}`] },
       })
     ).json()) as { id: string };
     expect(events).toContainEqual(
@@ -248,7 +252,7 @@ describe("API simulada: push y eventos del contrato final", () => {
     const plan = (await (
       await req("/plans", {
         method: "POST",
-        body: { steps: ["Recordar a Luis su pago"] },
+        body: { steps: [`Recordar c-hoy-7 | ${soon()}`] },
       })
     ).json()) as { id: string };
     const r = (await (
@@ -282,5 +286,197 @@ describe("API simulada: push y eventos del contrato final", () => {
     expect(
       charges.items.every((c) => c.patient.id && ids.has(c.patient.id)),
     ).toBe(true);
+  });
+});
+
+describe("API simulada: acciones rápidas por POST /plans", () => {
+  const fresh = () =>
+    createMockServer({ baseUrl: BASE, latency: 0, timeScale: 0 });
+  type Req = Awaited<ReturnType<typeof signIn>>;
+  const json = async <T>(r: Response) => (await r.json()) as T;
+  type PlanOut = {
+    id: string;
+    source: string;
+    steps: { kind: string; summary: string; result?: string }[];
+    missing?: { query: string }[];
+  };
+
+  async function approve(req: Req, id: string) {
+    return json<{ plan: PlanOut }>(
+      await req(`/plans/${id}/approve`, { method: "POST", body: {} }),
+    );
+  }
+
+  it("Cobrar arma un plan de la app y al aprobar crea el cobro", async () => {
+    const req = await signIn(fresh());
+    const day = new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+    const res = await req("/plans", {
+      method: "POST",
+      body: {
+        steps: [`Cobrar Ana López | 650 | ${day}T20:00:00-06:00 | Consulta`],
+      },
+    });
+    expect(res.status).toBe(201);
+    const plan = await json<PlanOut>(res);
+    expect(plan.source).toBe("app");
+    expect(plan.steps[0]?.kind).toBe("chargeNew");
+    expect(plan.steps[0]?.summary).toContain("$650");
+    const done = await approve(req, plan.id);
+    expect(done.plan.steps[0]?.result).toMatch(/Ana López/);
+    const agenda = await json<{
+      items: { patient: { alias: string }; amountMinor: number }[];
+    }>(await req(`/agenda?day=${day}`));
+    expect(
+      agenda.items.some(
+        (c) => c.patient.alias === "Ana López" && c.amountMinor === 65_000,
+      ),
+    ).toBe(true);
+  });
+
+  it("un paciente que no existe queda en «me falta»; sin nadie, 422", async () => {
+    const req = await signIn(fresh());
+    const ok = await json<PlanOut>(
+      await req("/plans", {
+        method: "POST",
+        body: {
+          steps: [
+            "Cobrar Ana López | 650 | 2030-01-01T10:00:00-06:00 | Consulta",
+            "Cobrar Nadie Inventado | 650 | 2030-01-01T11:00:00-06:00 | Consulta",
+          ],
+        },
+      }),
+    );
+    expect(ok.steps).toHaveLength(1);
+    expect(ok.missing?.map((m) => m.query)).toEqual(["Nadie Inventado"]);
+    const none = await req("/plans", {
+      method: "POST",
+      body: {
+        steps: ["Cobrar Nadie | 650 | 2030-01-01T10:00:00-06:00 | Consulta"],
+      },
+    });
+    expect(none.status).toBe(422);
+  });
+
+  it("rechaza pasos mal formados diciendo cuál", async () => {
+    const req = await signIn(fresh());
+    for (const step of [
+      "Cobrar Ana López | cero | mañana | Consulta",
+      "Recordar c-hoy-7 | 2020-01-01T10:00:00-06:00",
+      "Recordar nope | 2099-01-01T10:00:00-06:00",
+      "Asistencia c-hoy-7 | tal vez",
+      "haz algo",
+    ]) {
+      const res = await req("/plans", {
+        method: "POST",
+        body: { steps: [step] },
+      });
+      expect(res.status, step).toBe(422);
+      const body = await json<{ error: { message: string } }>(res);
+      expect(body.error.message).toMatch(/^Paso 1:/);
+    }
+  });
+
+  it("Recordar a Luis programado: queda «Programado» y todavía no escribe ni cobra", async () => {
+    const server = fresh();
+    const req = await signIn(server);
+    const events: { type: string; data: unknown }[] = [];
+    server.onEvent((e) => events.push(e));
+    const plan = await json<PlanOut>(
+      await req("/plans", {
+        method: "POST",
+        body: { steps: [`Recordar c-hoy-7 | ${soon()}`] },
+      }),
+    );
+    expect(plan.steps[0]?.summary).toContain("Luis Peña");
+    const done = await approve(req, plan.id);
+    expect(JSON.stringify(done)).toMatch(/Programado para \d\d:\d\d/);
+    expect(JSON.stringify(done)).not.toMatch(/Le escribí/);
+    await tick(20);
+    expect(events.some((e) => e.type === "payment.verified")).toBe(false);
+  });
+
+  it("Recordarle por chat a Luis Peña: al aprobar, el banco confirma y llega payment.verified", async () => {
+    const server = fresh();
+    const req = await signIn(server);
+    const events: { type: string; data: unknown }[] = [];
+    server.onEvent((e) => events.push(e));
+    await req("/chat/messages", {
+      method: "POST",
+      body: { text: "Recuérdale a Luis Peña" },
+    });
+    await tick(20);
+    const plans = await json<{ items: PlanOut[] }>(
+      await req("/plans?status=pending"),
+    );
+    const plan = plans.items.find(
+      (p) => p.steps[0]?.kind === "remind",
+    ) as PlanOut;
+    await approve(req, plan.id);
+    await tick(20);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "payment.verified",
+        data: expect.objectContaining({ alias: "Luis Peña" }),
+      }),
+    );
+  });
+
+  it("Asistencia cambia la asistencia del cobro", async () => {
+    const req = await signIn(fresh());
+    const plan = await json<PlanOut>(
+      await req("/plans", {
+        method: "POST",
+        body: { steps: ["Asistencia c-hoy-3 | falto"] },
+      }),
+    );
+    await approve(req, plan.id);
+    const c = await json<{ attendance: string }>(await req("/charges/c-hoy-3"));
+    expect(c.attendance).toBe("missed");
+  });
+
+  it("reagendar por chat deja un plan con paso move y al aprobar mueve la cita", async () => {
+    const server = fresh();
+    const req = await signIn(server);
+    await req("/chat/messages", {
+      method: "POST",
+      body: {
+        text: "Reagenda la cita de Luis Peña (hoy 13:00) para mañana a las 11:00",
+      },
+    });
+    await tick(20);
+    const chat = await json<{ items: { role: string; planId?: string }[] }>(
+      await req("/chat/messages"),
+    );
+    const reply = chat.items.find((m) => m.role === "asistente" && m.planId);
+    expect(reply?.planId).toBeTruthy();
+    const plan = await json<PlanOut>(await req(`/plans/${reply?.planId}`));
+    expect(plan.steps[0]?.kind).toBe("move");
+    await approve(req, plan.id);
+    const c = await json<{ appointmentAt: string }>(
+      await req("/charges/c-hoy-7"),
+    );
+    const tomorrow = new Date(Date.now() + 18 * 3_600_000)
+      .toISOString()
+      .slice(0, 10);
+    expect(new Date(c.appointmentAt).toISOString()).toBe(
+      new Date(`${tomorrow}T11:00:00-06:00`).toISOString(),
+    );
+  });
+
+  it("reagendar sin día ni hora pregunta para cuándo", async () => {
+    const req = await signIn(fresh());
+    await req("/chat/messages", {
+      method: "POST",
+      body: { text: "Reagenda la cita de Luis Peña (hoy 13:00) para " },
+    });
+    await tick(20);
+    const chat = await json<{
+      items: { role: string; text: string; planId?: string }[];
+    }>(await req("/chat/messages"));
+    const reply = chat.items.find(
+      (m) => m.role === "asistente" && /cuándo/.test(m.text),
+    );
+    expect(reply).toBeTruthy();
+    expect(reply?.planId).toBeUndefined();
   });
 });

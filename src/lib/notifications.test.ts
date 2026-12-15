@@ -84,6 +84,7 @@ describe("preferencias", () => {
       "payment.verified": "paymentVerified",
       "plan.created": "planCreated",
       "chat.message": "chatMessage",
+      "patient.alert": "patientAlert",
     });
     expect(PUSH_PREFS.map((p) => [p.type, p.key])).toEqual(
       Object.entries(PREF_FOR_PUSH),
@@ -102,6 +103,7 @@ describe("preferencias", () => {
       planCreated: true,
       chatMessage: true,
       chargeUpdated: false,
+      patientAlert: true,
     });
     expect(withPrefDefaults({ planCreated: false }).planCreated).toBe(false);
   });
@@ -116,5 +118,51 @@ describe("preferencias", () => {
 
   it("el PATCH lleva solo lo que cambió", () => {
     expect(prefPatch("planCreated", false)).toEqual({ planCreated: false });
+  });
+});
+
+describe("patient.alert", () => {
+  it("lee chargeId, kind y planId; ignora un kind desconocido sin tirar el aviso", () => {
+    expect(
+      parsePushData({
+        type: "patient.alert",
+        chargeId: "c1",
+        kind: "move_requested",
+        planId: "p1",
+        phone: "5512345678",
+      }),
+    ).toEqual({
+      type: "patient.alert",
+      chargeId: "c1",
+      planId: "p1",
+      kind: "move_requested",
+    });
+    expect(
+      parsePushData({ type: "patient.alert", chargeId: "c1", kind: "nuevo" }),
+    ).toEqual({ type: "patient.alert", chargeId: "c1" });
+    expect(
+      parsePushData({ type: "patient.alert", kind: "payment_sent" }),
+    ).toBeNull();
+  });
+
+  it("abre el plan si lo hay, si no el cobro", () => {
+    expect(
+      routeForPush({ type: "patient.alert", chargeId: "c1", planId: "p1" }),
+    ).toEqual({ pathname: "/planes", params: { plan: "p1" } });
+    expect(
+      routeForPush({
+        type: "patient.alert",
+        chargeId: "c1",
+        kind: "payment_sent",
+      }),
+    ).toEqual({ pathname: "/cobro/[id]", params: { id: "c1" } });
+  });
+
+  it("su preferencia es patientAlert, activa por omisión, y se puede cambiar", () => {
+    expect(PREF_FOR_PUSH["patient.alert"]).toBe("patientAlert");
+    expect(pushEnabled("patient.alert", undefined)).toBe(true);
+    expect(pushEnabled("patient.alert", { patientAlert: false })).toBe(false);
+    expect(PUSH_PREFS.some((p) => p.key === "patientAlert")).toBe(true);
+    expect(prefPatch("patientAlert", false)).toEqual({ patientAlert: false });
   });
 });

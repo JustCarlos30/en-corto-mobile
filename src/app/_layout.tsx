@@ -1,3 +1,4 @@
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
@@ -6,23 +7,32 @@ import { usePush } from "../push";
 import { AuthProvider, useAuth } from "../state/auth";
 import { EventsProvider } from "../state/events";
 import { colors } from "../theme/tokens";
+import { AlertsCollector } from "../ui/AlertsCollector";
+import { BackButton } from "../ui/BackButton";
+import { FONT_FILES } from "../ui/fonts";
 import { Loading } from "../ui/kit";
 import { PushBanner } from "../ui/PushBanner";
+import { YaCayo } from "../ui/YaCayo";
 
 const header = {
   headerStyle: { backgroundColor: colors.bg },
   headerTintColor: colors.ink,
   headerShadowVisible: false,
-  headerBackButtonDisplayMode: "minimal" as const,
+  headerBackVisible: false,
+  headerLeft: (p: { canGoBack?: boolean }) => (
+    <BackButton canGoBack={p.canGoBack} />
+  ),
   contentStyle: { backgroundColor: colors.bg },
 };
 
 function Routes() {
   const { status } = useAuth();
+  // Las tipografías van empacadas; si por algo no cargan se usa la del sistema.
+  const [fontsReady, fontError] = useFonts(FONT_FILES);
   const operator = status === "operator";
   usePush(operator);
 
-  if (status === "booting") {
+  if (status === "booting" || !(fontsReady || fontError)) {
     return (
       <View
         style={{
@@ -60,12 +70,32 @@ function Routes() {
             options={{ headerShown: true, title: "Nuevo paciente" }}
           />
           <Stack.Screen
+            name="accion"
+            options={{ headerShown: true, title: "Acción" }}
+          />
+          <Stack.Screen
             name="perfil"
             options={{ headerShown: true, title: "Tu perfil" }}
           />
+          <Stack.Screen name="bienvenida" />
+          <Stack.Screen name="conexion" />
+          <Stack.Screen
+            name="avisos"
+            options={{ headerShown: true, title: "Avisos" }}
+          />
+          <Stack.Screen
+            name="equipo"
+            options={{ headerShown: true, title: "Tu equipo" }}
+          />
         </Stack.Protected>
       </Stack>
-      {operator ? <PushBanner /> : null}
+      {operator ? (
+        <>
+          <AlertsCollector />
+          <PushBanner />
+          <YaCayo />
+        </>
+      ) : null}
     </EventsProvider>
   );
 }

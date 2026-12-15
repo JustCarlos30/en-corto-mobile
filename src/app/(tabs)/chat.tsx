@@ -1,4 +1,4 @@
-// Chat con el asistente. La respuesta no llega en la respuesta HTTP: llega
+// Chat con En Corto (el asistente). La respuesta no llega en la respuesta HTTP: llega
 // como evento `chat.message` y se recarga el historial.
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,7 +8,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from "react-native";
@@ -18,7 +17,10 @@ import type { ChatMessage } from "../../api/types";
 import { formatDateTime } from "../../lib/format";
 import { useAppEvents } from "../../state/events";
 import { colors, radius } from "../../theme/tokens";
-import { Empty, ErrorBox, Loading, ui } from "../../ui/kit";
+import { AgentAvatar, AgentTag } from "../../ui/AgentAvatar";
+import { Button, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
+import { InlinePlan } from "../../ui/PlanCard";
+import { Text } from "../../ui/Text";
 
 /** Junta páginas sin repetir, más reciente primero. */
 function merge(a: ChatMessage[], b: ChatMessage[]): ChatMessage[] {
@@ -34,7 +36,6 @@ function Bubble({ m }: { m: ChatMessage }) {
   const mine = m.role === "operadora";
   const meta = [
     formatDateTime(m.at),
-    m.channel === "whatsapp" ? "WhatsApp" : null,
     m.status === "queued"
       ? "Enviando…"
       : m.status === "failed"
@@ -44,23 +45,44 @@ function Bubble({ m }: { m: ChatMessage }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <View
-      style={[s.bubble, mine ? s.out : s.in]}
-      accessible
-      accessibilityLabel={`${mine ? "Tú" : "Asistente"}: ${m.text}. ${meta}`}
-    >
-      <Text style={s.text}>{m.text}</Text>
-      {m.planId ? (
-        <Pressable
-          onPress={() => router.push("/planes")}
-          accessibilityRole="link"
-          accessibilityLabel="Ver el plan propuesto"
-          style={s.planLink}
+    <View style={s.item}>
+      <View
+        style={[s.bubble, mine ? s.out : s.in]}
+        accessible
+        accessibilityLabel={`${mine ? "Tú" : "En Corto"}: ${m.text}. ${meta}`}
+      >
+        {mine ? null : <AgentTag id="en-corto" background={colors.surface} />}
+        <Text style={[s.text, mine && s.textOut]}>{m.text}</Text>
+        {m.planId ? (
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: "/planes",
+                params: { plan: m.planId as string },
+              })
+            }
+            accessibilityRole="link"
+            accessibilityLabel="Ver el plan en Planes"
+            style={s.planLink}
+          >
+            <Text style={s.planLinkText}>Ver plan →</Text>
+          </Pressable>
+        ) : null}
+        <Text
+          style={[
+            s.meta,
+            mine && s.metaOut,
+            m.status === "failed" && s.metaBad,
+          ]}
         >
-          <Text style={s.planLinkText}>Ver plan →</Text>
-        </Pressable>
+          {meta}
+        </Text>
+      </View>
+      {m.planId ? (
+        <View style={s.plan}>
+          <InlinePlan planId={m.planId} />
+        </View>
       ) : null}
-      <Text style={[s.meta, m.status === "failed" && s.metaBad]}>{meta}</Text>
     </View>
   );
 }
@@ -97,6 +119,17 @@ export default function Chat() {
   useEffect(() => {
     void loadLatest();
   }, [loadLatest, fromPush]);
+
+  // Una acción rápida deja un mensaje prellenado (`?draft=`): ella lo edita y
+  // lo manda; no se envía solo.
+  const { draft, t: draftAt } = useLocalSearchParams<{
+    draft?: string;
+    t?: string;
+  }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando llega otro borrador.
+  useEffect(() => {
+    if (draft) setText(draft);
+  }, [draft, draftAt]);
 
   useAppEvents(["chat.message"], (e) => {
     if (
@@ -155,12 +188,20 @@ export default function Chat() {
       keyboardVerticalOffset={90}
     >
       <View style={s.head}>
-        <Text style={s.title} accessibilityRole="header">
-          Asistente
-        </Text>
-        <Text style={ui.ink3}>
-          Lo mismo que por WhatsApp. Lo que proponga queda en Planes.
-        </Text>
+        <AgentAvatar id="en-corto" size={48} background={colors.bg} />
+        <View style={ui.grow}>
+          <Text style={s.title} accessibilityRole="header">
+            En Corto
+          </Text>
+          <Text style={ui.ink3}>Lo que proponga, lo apruebas aquí.</Text>
+        </View>
+        <Button
+          label="Tu equipo"
+          kind="secondary"
+          compact
+          hint="Quién hace qué en En Corto"
+          onPress={() => router.push("/equipo")}
+        />
       </View>
       {loading ? (
         <Loading />
@@ -180,7 +221,7 @@ export default function Chat() {
           ListHeaderComponent={
             waiting ? (
               <Text style={s.typing} accessibilityLiveRegion="polite">
-                El asistente está escribiendo…
+                En Corto está escribiendo…
               </Text>
             ) : undefined
           }
@@ -190,8 +231,8 @@ export default function Chat() {
           ListEmptyComponent={
             <View style={s.emptyWrap}>
               <Empty
-                title="Escríbele al asistente."
-                text="Prueba «¿Cómo vamos hoy?» o «Recuérdale a Luis»."
+                title="Escríbele a En Corto."
+                text="Prueba «Cobra mis citas de hoy» o «Recuerda que el anticipo siempre es de $200»."
               />
             </View>
           }
@@ -209,7 +250,7 @@ export default function Chat() {
           style={s.input}
           multiline
           maxLength={2000}
-          accessibilityLabel="Mensaje para el asistente"
+          accessibilityLabel="Mensaje para En Corto"
         />
         <Pressable
           onPress={send}
@@ -231,15 +272,19 @@ export default function Chat() {
 
 const s = StyleSheet.create({
   head: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 16,
     paddingBottom: 10,
-    gap: 2,
+    gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  title: { color: colors.ink, fontSize: 28, fontWeight: "700" },
-  list: { padding: 16, gap: 8, flexGrow: 1 },
+  title: { color: colors.ink, fontSize: 26, fontWeight: "700" },
+  list: { padding: 16, gap: 12, flexGrow: 1 },
+  item: { gap: 8 },
+  plan: { alignSelf: "stretch" },
   bubble: {
     maxWidth: "85%",
     borderRadius: radius.bubble,
@@ -247,10 +292,18 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     gap: 4,
   },
-  out: { alignSelf: "flex-end", backgroundColor: colors.waOut },
-  in: { alignSelf: "flex-start", backgroundColor: colors.waIn },
-  text: { color: colors.waInk, fontSize: 16, lineHeight: 22 },
-  meta: { color: colors.ink2, fontSize: 11, alignSelf: "flex-end" },
+  // Burbujas de la marca: la operadora en lima, En Corto en superficie.
+  out: { alignSelf: "flex-end", backgroundColor: colors.accent },
+  in: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  text: { color: colors.ink, fontSize: 16, lineHeight: 22 },
+  textOut: { color: colors.accentInk },
+  meta: { color: colors.ink2, fontSize: 12, alignSelf: "flex-end" },
+  metaOut: { color: colors.accentInk, opacity: 0.7 },
   metaBad: { color: colors.danger },
   planLink: { paddingVertical: 4 },
   planLinkText: { color: colors.accent, fontWeight: "700", fontSize: 15 },
@@ -271,6 +324,7 @@ const s = StyleSheet.create({
     alignItems: "flex-end",
   },
   input: {
+    fontFamily: "HankenGrotesk_400Regular",
     flex: 1,
     minHeight: 44,
     maxHeight: 120,

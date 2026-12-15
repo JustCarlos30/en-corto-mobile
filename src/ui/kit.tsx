@@ -1,21 +1,24 @@
 // Piezas de interfaz comunes. Paleta de la landing: fondo oscuro, acento lima
-// para la acción principal y «¡Ya cayó!», verde de WhatsApp en el chat.
+// para la acción principal y «¡Ya cayó!», burbujas propias en el chat.
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
   type PressableProps,
   StyleSheet,
-  Text,
   TextInput,
   type TextInputProps,
   type TextStyle,
   View,
   type ViewStyle,
 } from "react-native";
+import { isUnavailableMessage } from "../api/errors";
 import type { PaymentStatus } from "../api/types";
 import { statusInfo, type Tone } from "../lib/format";
+import { plainText } from "../lib/plans";
 import { colors, radius } from "../theme/tokens";
+import { AgentAvatar } from "./AgentAvatar";
+import { Text } from "./Text";
 
 export function Title({
   children,
@@ -196,11 +199,24 @@ export function Loading({ label = "Cargando…" }: { label?: string }) {
   );
 }
 
-export function Empty({ title, text }: { title: string; text?: string }) {
+export function Empty({
+  title,
+  text,
+  mascot = true,
+  children,
+}: {
+  title: string;
+  text?: string;
+  /** La nube de En Corto acompaña los estados vacíos. */
+  mascot?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <View style={s.empty}>
+      {mascot ? <AgentAvatar id="en-corto" size={56} /> : null}
       <Text style={s.emptyTitle}>{title}</Text>
       {text ? <Text style={s.emptyText}>{text}</Text> : null}
+      {children}
     </View>
   );
 }
@@ -212,9 +228,28 @@ export function ErrorBox({
   message: string;
   onRetry?: () => void;
 }) {
+  // 503 `unavailable`: no es un error de la app ni tuyo. Se dice con calma.
+  if (isUnavailableMessage(message))
+    return (
+      <View style={s.calmBox} accessibilityRole="alert">
+        <Text style={s.calmTitle}>No disponible por ahora</Text>
+        <Text style={s.errorText}>
+          No pudimos abrir tus datos en este momento. No hiciste nada mal:
+          espera un momento y reintenta.
+        </Text>
+        {onRetry ? (
+          <Button
+            label="Reintentar"
+            kind="secondary"
+            compact
+            onPress={onRetry}
+          />
+        ) : null}
+      </View>
+    );
   return (
     <View style={s.errorBox} accessibilityRole="alert">
-      <Text style={s.errorText}>{message}</Text>
+      <Text style={s.errorText}>{plainText(message)}</Text>
       {onRetry ? (
         <Button label="Reintentar" kind="secondary" compact onPress={onRetry} />
       ) : null}
@@ -336,7 +371,7 @@ const s = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 1,
   },
-  btnCompact: { minHeight: 38, paddingHorizontal: 14 },
+  btnCompact: { minWidth: 44, minHeight: 44, paddingHorizontal: 14 },
   btn_primary: { backgroundColor: colors.accent, borderColor: colors.accent },
   btn_secondary: { backgroundColor: "transparent", borderColor: colors.ink3 },
   btn_ghost: { backgroundColor: "transparent", borderColor: "transparent" },
@@ -368,6 +403,7 @@ const s = StyleSheet.create({
   field: { gap: 6, marginBottom: 14 },
   fieldLabel: { color: colors.ink2, fontSize: 14, fontWeight: "600" },
   input: {
+    fontFamily: "HankenGrotesk_400Regular",
     minHeight: 50,
     borderRadius: 12,
     borderWidth: 1,
@@ -402,6 +438,15 @@ const s = StyleSheet.create({
     alignItems: "flex-start",
   },
   errorText: { color: colors.ink, fontSize: 15, lineHeight: 21 },
+  calmBox: {
+    borderColor: colors.ink3,
+    borderWidth: 1,
+    borderRadius: radius.surface,
+    padding: 16,
+    gap: 10,
+    alignItems: "flex-start",
+  },
+  calmTitle: { color: colors.ink, fontSize: 16, fontWeight: "700" },
   seg: {
     flexDirection: "row",
     backgroundColor: colors.surface,
@@ -412,7 +457,7 @@ const s = StyleSheet.create({
   },
   segItem: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
