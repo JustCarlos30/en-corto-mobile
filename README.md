@@ -1,54 +1,95 @@
 # En Corto · móvil
 
-App móvil (Expo + React Native + TypeScript) de En Corto: cobra tus consultas con CoDi y te avisa «¡Ya cayó!» cuando el banco confirma.
+La app de la profesional: donde chatea con su equipo, aprueba lo que propone y recibe «¡Ya cayó!». Es uno de los cinco repos de En Corto (Expo SDK 58 + React Native + expo-router + TypeScript); el producto completo, los diagramas de arquitectura y el estado del proyecto están en el repo padre: [JustCarlos30/en-corto](https://github.com/JustCarlos30/en-corto) (`README`, `AGENTS.md` y `docs/`).
 
-Parte del monorepo [en-corto](https://github.com/JustCarlos30/en-corto) (submodule `mobile/`). Es el único lugar donde la profesional trabaja (con la web); WhatsApp es solo el canal de sus pacientes y por donde le llega su código de acceso. Es un cliente de la API v1 de [en-corto-backend](https://github.com/JustCarlos30/en-corto-backend): no contiene lógica de negocio. Las reglas («solo el banco confirma un pago», «nada se envía sin el sí de la operadora») viven en el backend.
+## Qué es En Corto
+
+Un equipo de agentes para profesionales independientes en México (terapeutas, dentistas, nutriólogas…). La profesional chatea con su equipo desde la app o la web; el equipo lleva su agenda, recuerda, y propone citas, cobros con CoDi, recordatorios y mensajes. Nada que toque a un paciente o a un cobro se ejecuta sin su «sí». Sus pacientes no instalan nada: reciben todo por WhatsApp y pagan con CoDi. Cuando el banco confirma el pago, a ella le llega «¡Ya cayó!».
+
+## Qué hace este repo
+
+Es la app de la profesional (la web es [en-corto-dashboard](https://github.com/JustCarlos30/en-corto-dashboard)); WhatsApp es solo para el paciente. Entra con su cuenta de Google y encuentra cuatro lugares abajo:
+
+- **Chat**: la casa. Escribe a su equipo, ve quién trabaja y aprueba o rechaza lo propuesto dentro del chat.
+- **Feed**: lo que cae: pagos («¡Ya cayó!»), cobros, recordatorios, pedidos y avisos de pacientes.
+- **Finanzas**: lo confirmado hoy, en 7 días y en el mes, pagados contra por caer.
+- **Más**: **Por aprobar**, agenda, pacientes, cobros, avisos, lo que ha hecho su equipo, «Quién es quién», el alma del equipo, **Conectores** (banco CoDi y Google Calendar con su estado real), **Apariencia**, «Creación de contenido (próximamente)», perfil y ajustes.
+- Cuando el banco confirma un pago, una pantalla completa dice «¡Ya cayó!», y también le llega un aviso push.
+
+La app no contiene lógica de negocio: las reglas («solo el banco confirma un pago», «nada se envía sin el sí de la profesional») viven en el [backend](https://github.com/JustCarlos30/en-corto-backend) y aquí solo se respetan al mostrar.
+
+```mermaid
+flowchart LR
+  pro(["La profesional"]) --> app
+  subgraph este["este repo"]
+    app["en-corto-mobile<br/>app Expo"]
+  end
+  app -->|"API v1 + eventos en vivo"| backend["en-corto-backend<br/>api y worker"]
+  backend --> pey["pey<br/>cobros CoDi"]
+  backend --> kapso["Kapso<br/>WhatsApp del paciente"]
+  backend -->|"avisos push"| expo["Expo Push<br/>y Firebase"]
+  expo -->|"¡Ya cayó!"| app
+  app -->|"entrar con Google"| google["Google"]
+  web["en-corto-dashboard<br/>web"] -->|"misma API v1"| backend
+```
+
+## Para correrlo
+
+Requiere Node 22 y pnpm 9.
 
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
 pnpm setup:tools       # gitleaks en .tools/bin (lo usa el hook pre-commit)
 cp .env.example .env   # EXPO_PUBLIC_API_URL apunta al backend; sin ella, modo demo
 pnpm start             # Expo: abre con Expo Go, o pulsa a / i / w
-pnpm android | pnpm ios | pnpm web
-pnpm test              # vitest: sesión/refresh, SSE, CLABE, por aprobar, push, mock
-pnpm check             # lint + typecheck + pruebas + export web (dist/)
-pnpm api:types         # regenera src/api/schema.d.ts desde openapi/openapi.yaml
+pnpm check             # lint + typecheck + pruebas + export web
 ```
 
-**Modo demo.** Sin `EXPO_PUBLIC_API_URL` (o con `EXPO_PUBLIC_API_MOCK=1`) la app usa una API simulada dentro de la app con los datos de la landing: 12 citas de $550, el banco confirmó 11 y falta Luis. Entra con cualquier número y el código `123456`; un número que termina en `0000` abre el alta. Ver [`src/api/README.md`](src/api/README.md).
+Dentro de un checkout del repo padre (donde este repo es un submódulo) usa `pnpm install --ignore-workspace --frozen-lockfile`, para que pnpm no tome el workspace del padre.
 
-## Pantallas (`src/app`, expo-router)
-
-La casa es el **chat con tu equipo**. Abajo hay cuatro lugares (Chat · Feed · Finanzas · Más); lo que antes eran pestañas se pide en el chat (atajos arriba del cuadro de texto) o vive en «Más». El mapa está en `src/lib/navigation.ts` (las pruebas revisan que cada destino exista).
-
-| Ruta | Qué hace |
+| Comando | Qué hace |
 | --- | --- |
-| `login` | Teléfono → código por WhatsApp → sesión (siempre en oscuro). |
-| `alta` | Sesión `signup` como plática: En Corto se presenta y pide los datos uno por uno; El Banco pide la CLABE (dígito de control) → resumen → confirmar. Lógica en `src/lib/onboarding-chat.ts`. |
-| `bienvenida` | La plática sigue tras el alta: cuenta bancaria (estado real), Google Calendar y el alma. |
-| `(tabs)/chat` | Casa. El equipo arriba al centro (quién está trabajando); tocarlo abre `historial`. Aprobaciones dentro del chat; respuestas por eventos. |
-| `(tabs)/feed` | Lo que cae: pagos («¡Ya cayó!»), cobros enviados/vencidos/rechazados, recordatorios, pedidos y avisos de pacientes (`src/lib/feed.ts`). |
-| `(tabs)/finanzas` | Confirmado hoy / 7 días / este mes, pagados vs. por caer, barras de 7 días y pagos (`src/lib/finance.ts`). |
-| `(tabs)/mas` | Menú: por aprobar, agenda, pacientes, cobros, avisos, historial, equipo, alma, creación de contenido (próximamente), conectores, apariencia, perfil, ajustes, salir. |
-| `historial` | Lo que ha hecho tu equipo: planes con sus pasos (cada uno con su agente) y pagos confirmados (`src/lib/team.ts`). |
-| `conectores` | Banco (CoDi/pey) y Google Calendar con su estado real; WhatsApp (informativo); Gmail y Drive «Próximamente». |
-| `apariencia` | Tema oscuro, claro o el del sistema; se guarda en el teléfono (`src/state/theme.tsx`). |
-| `agenda` | La antigua «Hoy»: «Van X de Y · $ confirmado», citas por día, en vivo por SSE. |
-| `planes` | «Por aprobar» (la ruta sigue siendo `/planes`, la del contrato). |
-| `cobros` | Cobros y pagos por periodo; detalle en `cobro/[id]`. |
-| `pacientes` | Búsqueda, detalle (`paciente/[id]`) y alta (`paciente/nuevo`). |
-| `ajustes` | Perfil, cuenta bancaria, calendario, notificaciones, sesiones, memoria, salir. |
-| `avisos` | Lo que pasa con tus pacientes y lo por aprobar. |
-| `accion` | Formularios: cobrar/nueva cita, reagendar, mensaje, asistencia. |
-| `conexion` | Vuelta de Google (`encorto://conexion`); redirige a Conectores. |
-| Superposición | «¡Ya cayó!» a pantalla completa cuando el banco confirma un pago. |
+| `pnpm android` · `pnpm ios` · `pnpm web` | `expo start` directo a esa plataforma. |
+| `pnpm test` | Vitest: sesión y refresh, SSE, CLABE, por aprobar, push y simulador. |
+| `pnpm lint` · `pnpm typecheck` · `pnpm build` | Biome, TypeScript y `expo export --platform web` (a `dist/`). |
+| `pnpm api:types` | Regenera `src/api/schema.d.ts` desde `openapi/openapi.yaml`. |
 
-**Tema.** Las paletas viven en `src/theme/tokens.ts` (oscura de la landing y su espejo claro; el lima es el mismo, y `accentText` es el acento cuando va como texto). Los estilos se arman con `themed(() => StyleSheet.create(...))` para que cambien con el tema.
-
-**Íconos.** Fuentes SVG en `assets/brand/mark.svg` (marca: la nube de En Corto como globo de chat con su equipo) y `assets/icons/*.svg` (íconos de la interfaz). `scripts/brand.sh` (rsvg-convert + ImageMagick) genera `icon.png`, el ícono adaptativo, el monocromo, el de notificación, el splash, el favicon y los PNG de los íconos.
-
-Push (`PushData` del contrato, DECISIONS D5): al entrar se registra el token de Expo (`POST /v1/devices`). Tocar un aviso abre su pantalla —`payment.verified` → `cobro/[id]`, `plan.created` → `planes?plan=<id>` (aprobación), `chat.message` → `chat`, `patient.alert` → `avisos`/`cobro/[id]`—, también si el aviso abrió la app en frío (la ruta espera a que haya sesión). Con la app abierta se muestra un banner propio en vez del del sistema (no se muestra el de un mensaje de chat si el chat está a la vista). En Ajustes, cada tipo tiene su preferencia (`paymentVerified`, `planCreated`, `chatMessage`). La lógica está en `src/lib/notifications.ts` y `src/lib/push-controller.ts` (probadas en Node). Requiere `extra.eas.projectId` (lo escribe `eas init`) y una build nativa, no Expo Go; Ajustes muestra el estado del registro. Pasos del dueño: [`docs/push.md`](docs/push.md).
-
-Trabajo en cola del worker: cancelar un cobro puede responder **202**; la pantalla muestra «Cancelando…» y espera `charge.updated` (con sondeo de respaldo). Un plan aprobado que sigue `pending` se muestra «ejecutando» hasta `plan.updated`.
+**Modo demo.** Sin `EXPO_PUBLIC_API_URL` (o con `EXPO_PUBLIC_API_MOCK=1`) la app usa una API simulada dentro de la app, con datos de ejemplo (12 citas de $550, el banco confirmó 11 y falta Luis) y un aviso «Modo demo». En esa pantalla «Entrar con Google» entra a la cuenta de demo, y hay una opción para recorrer el alta como cuenta nueva. Ver [`src/api/README.md`](src/api/README.md).
 
 Con pnpm, Expo necesita `node_modules` plano: `.npmrc` define `node-linker=hoisted`. Para agregar dependencias usa `npx expo install <paquete>` (elige versiones compatibles con el SDK) y luego fija la versión exacta en `package.json`.
+
+## Mapa de carpetas
+
+| Ruta | Qué hay |
+| --- | --- |
+| `src/app/` | Pantallas (expo-router): `login`, `alta`, `bienvenida`, `(tabs)/` con Chat, Feed, Finanzas y Más, y el resto (`planes`, `agenda`, `cobros`, `pacientes`, `conectores`, `apariencia`, `ajustes`, `alma`, `historial`, `equipo`, `avisos`, `accion`, `conexion`). `planes` conserva su ruta por el contrato, pero se llama «Por aprobar». |
+| `src/lib/` | Lógica pura y probada: navegación (`navigation.ts`), equipo (`agents.ts`, `team.ts`), feed, finanzas, plática de alta, push (`notifications.ts`, `push-controller.ts`), CLABE. |
+| `src/api/` | Cliente de la API v1, sesión (`session.ts`), eventos en vivo (`sse.ts`), tipos generados (`schema.d.ts`) y el simulador (`mock/`). |
+| `src/state/` · `src/hooks/` · `src/ui/` · `src/theme/` | Estado (sesión, eventos, tema), hooks, componentes y paletas (`theme/tokens.ts`). |
+| `assets/` | Marca e íconos SVG; `scripts/brand.sh` genera los PNG (requiere `rsvg-convert` e ImageMagick). |
+| `openapi/openapi.yaml` | Copia del contrato del backend. |
+| `docs/push.md` | Pasos del dueño para el push real. |
+| `app.json` · `app.config.ts` · `eas.json` | Configuración de Expo y de las builds de EAS. |
+
+## Configuración
+
+Solo lo que empieza con `EXPO_PUBLIC_` llega a la app; nada de esto es secreto. Los demás se leen al construir.
+
+| Variable | Qué hace |
+| --- | --- |
+| `EXPO_PUBLIC_API_URL` | Origen del backend. Sin ella, modo demo. En un teléfono físico usa la IP de tu máquina en la red local, no `localhost`. |
+| `EXPO_PUBLIC_API_MOCK` | `1` = modo demo aunque haya URL; `0` = nunca modo demo (`eas.json` lo fija en `0` en `preview` y `production`). |
+| `EAS_PROJECT_ID` | Opcional: proyecto de EAS, si `eas init` no lo escribió en `app.json`. Hace falta para el push. |
+| `GOOGLE_SERVICES_JSON` | Ruta al archivo de Firebase (variable de tipo archivo en EAS; ignorado por git). Sin él la app compila, pero sin push en Android. |
+
+## Qué pasa al mergear a `main`
+
+**Nada se despliega.** Este repo no tiene workflow de release: solo `pr.yml` (lint, typecheck, pruebas, build web, commitlint, gitleaks) y `promotion.yml` (prefijo de rama). Las builds instalables se hacen a mano con EAS (`npx eas-cli build -p android --profile preview`), ver [`docs/push.md`](docs/push.md).
+
+## Estado y documentación
+
+- Para agentes de código y quien se suma al repo: [`AGENTS.md`](AGENTS.md).
+- **Nunca se ha corrido en un teléfono físico**: hasta hoy se probó en pruebas, en web y en el simulador.
+- **El push necesita cuentas del dueño** (Expo/EAS y Firebase) y una build propia: no funciona en Expo Go. Pasos en [`docs/push.md`](docs/push.md). iOS exige además una cuenta de Apple Developer de pago.
+- Todavía no se ha verificado un pago real con pey de punta a punta.
+- Detalles de la API y del simulador: [`src/api/README.md`](src/api/README.md); decisiones de la API: `docs/api/DECISIONS.md` en el backend.
