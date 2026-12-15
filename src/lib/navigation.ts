@@ -13,7 +13,6 @@ type IconKey =
   | "aprobar"
   | "conectores"
   | "apariencia"
-  | "contenido"
   | "ajustes"
   | "equipo"
   | "avisos"
@@ -100,11 +99,6 @@ export const MORE_MENU: readonly MenuSection[] = [
         label: "El alma de tu equipo",
         help: "Voz, trato y reglas con las que te habla.",
         icon: "alma",
-      },
-      {
-        label: "Creación de contenido",
-        help: "Próximamente: ideas y textos para tus redes. Todavía no hace nada.",
-        icon: "contenido",
       },
     ],
   },

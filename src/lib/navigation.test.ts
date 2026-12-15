@@ -63,13 +63,10 @@ describe("navegación", () => {
       expect(hrefs).toContain(h);
   });
 
-  it("creación de contenido se ve, pero no lleva a ningún lado", () => {
-    const item = MORE_MENU.flatMap((s) => s.items).find((i) =>
-      i.label.startsWith("Creación de contenido"),
-    );
-    expect(item).toBeDefined();
-    expect(item?.href).toBeUndefined();
-    expect(item?.help).toMatch(/Próximamente/);
+  it("no hay «Creación de contenido» ni nada que no lleve a ningún lado", () => {
+    const items = MORE_MENU.flatMap((s) => s.items);
+    expect(items.some((i) => /contenido/i.test(i.label))).toBe(false);
+    for (const i of items) expect(i.href, i.label).toBeDefined();
   });
 
   it("dice «Por aprobar», no «Planes»", () => {

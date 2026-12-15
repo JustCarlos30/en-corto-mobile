@@ -2,18 +2,18 @@
 // (agenda, pacientes, por aprobar, ajustes…) se pide en el chat o está en «Más».
 import { router } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TABS, type TabName } from "../../lib/navigation";
 import { useUnreadAlerts } from "../../state/alerts";
-import { useOnboardingPending } from "../../state/onboarding";
+import { onboarding, useOnboardingPending } from "../../state/onboarding";
 import { colors, themed } from "../../theme/tokens";
 import { Icon, type IconName } from "../../ui/Icon";
 import { DemoBanner } from "../../ui/rows";
 import { Text } from "../../ui/Text";
 
-export const unstable_settings = { initialRouteName: "chat" };
+export const unstable_settings = { anchor: "chat" };
 
 function TabIcon({
   name,
@@ -43,12 +43,17 @@ function TabIcon({
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const unread = useUnreadAlerts();
-  // Recién dada de alta: la plática sigue con la cuenta bancaria y el calendario.
+  // Recién dada de alta: «Listo» se muestra una vez (la marca está guardada en
+  // el teléfono, así que también si cerró la app antes de verla).
   const welcome = useOnboardingPending();
+  const [checked, setChecked] = useState(false);
+  useEffect(() => {
+    void onboarding.load().finally(() => setChecked(true));
+  }, []);
   useEffect(() => {
     if (welcome) router.replace("/bienvenida");
   }, [welcome]);
-  if (welcome) return null;
+  if (welcome || !checked) return null;
   const badgeFor = (name: TabName) => (name === "feed" ? unread : 0);
   return (
     <View

@@ -1,37 +1,19 @@
-// La bienvenida (cuenta bancaria y calendario) se ofrece una vez, justo después
-// del alta, y solo mientras la app siga abierta: es opcional y todo lo que hay
-// ahí también está en Ajustes. Por eso basta una bandera en memoria.
+// La bienvenida después del alta, una sola vez por cuenta, en dos fases
+// («Conecta tus herramientas» y «Listo»). La marca y la fase se guardan en el
+// teléfono (lib/welcome.ts): sobreviven a cerrar la app y a la vuelta de Google.
 import { useSyncExternalStore } from "react";
+import { createWelcome, type WelcomePhase } from "../lib/welcome";
+import { localStore } from "./local";
 
-let pending = false;
-const listeners = new Set<() => void>();
-const emit = () => {
-  for (const l of listeners) l();
-};
+export const onboarding = createWelcome(localStore);
 
-export const onboarding = {
-  /** Acaba de confirmarse el alta: ofrecer los dos pasos. */
-  offer() {
-    pending = true;
-    emit();
-  },
-  finish() {
-    pending = false;
-    emit();
-  },
-  isPending: () => pending,
-  subscribe(l: () => void) {
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
-  },
-};
+const isPending = () => onboarding.pending() !== null;
+const phase = () => onboarding.phase();
 
 export function useOnboardingPending(): boolean {
-  return useSyncExternalStore(
-    onboarding.subscribe,
-    onboarding.isPending,
-    onboarding.isPending,
-  );
+  return useSyncExternalStore(onboarding.subscribe, isPending, isPending);
+}
+
+export function useWelcomePhase(): WelcomePhase {
+  return useSyncExternalStore(onboarding.subscribe, phase, phase);
 }

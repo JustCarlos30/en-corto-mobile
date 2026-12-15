@@ -1,7 +1,8 @@
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { View } from "react-native";
+import { useEffect } from "react";
+import { Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { usePush } from "../push";
 import { AuthProvider, type AuthStatus, useAuth } from "../state/auth";
@@ -57,6 +58,7 @@ function Routes() {
     <ThemeProvider force={status === "anonymous" ? "dark" : undefined}>
       <AppStack status={status} />
       <ThemedStatusBar />
+      <WebSurfaces />
     </ThemeProvider>
   );
 }
@@ -134,6 +136,33 @@ function AppStack({ status }: { status: AuthStatus }) {
 function ThemedStatusBar() {
   const { scheme } = useTheme();
   return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
+}
+
+/**
+ * En web: foco visible con teclado, selección y cursor con la paleta. En
+ * nativo no hace nada (el sistema ya los pinta).
+ */
+function WebSurfaces() {
+  const { scheme } = useTheme();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `colors` cambia con `scheme`.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof document === "undefined") return;
+    const id = "en-corto-surfaces";
+    let el = document.getElementById(id) as HTMLStyleElement | null;
+    if (!el) {
+      el = document.createElement("style");
+      el.id = id;
+      document.head.appendChild(el);
+    }
+    el.textContent = `
+:focus-visible { outline: 2px solid ${colors.accentText} !important; outline-offset: 2px !important; }
+input:focus-visible, textarea:focus-visible { outline-offset: 0 !important; }
+[data-focus="box"]:focus-visible { outline: none !important; }
+::selection { background: ${colors.accent}; color: ${colors.accentInk}; }
+input, textarea { caret-color: ${colors.accentText}; }
+`;
+  }, [scheme]);
+  return null;
 }
 
 export default function RootLayout() {

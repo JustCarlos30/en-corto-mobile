@@ -63,7 +63,7 @@ Con pnpm, Expo necesita `node_modules` plano: `.npmrc` define `node-linker=hoist
 | Ruta | Qué hay |
 | --- | --- |
 | `src/app/` | Pantallas (expo-router): `login`, `alta`, `bienvenida`, `(tabs)/` con Chat, Feed, Finanzas y Más, y el resto (`planes`, `agenda`, `cobros`, `pacientes`, `conectores`, `apariencia`, `ajustes`, `alma`, `historial`, `equipo`, `avisos`, `accion`, `conexion`). `planes` conserva su ruta por el contrato, pero se llama «Por aprobar». |
-| `src/lib/` | Lógica pura y probada: navegación (`navigation.ts`), equipo (`agents.ts`, `team.ts`), feed, finanzas, plática de alta, push (`notifications.ts`, `push-controller.ts`), CLABE. |
+| `src/lib/` | Lógica pura y probada: navegación (`navigation.ts`), equipo (`agents.ts`, `team.ts`), feed, finanzas, pasos del alta (`signup-steps.ts`) y bienvenida (`welcome.ts`), push (`notifications.ts`, `push-controller.ts`), CLABE. |
 | `src/api/` | Cliente de la API v1, sesión (`session.ts`), eventos en vivo (`sse.ts`), tipos generados (`schema.d.ts`) y el simulador (`mock/`). |
 | `src/state/` · `src/hooks/` · `src/ui/` · `src/theme/` | Estado (sesión, eventos, tema), hooks, componentes y paletas (`theme/tokens.ts`). |
 | `assets/` | Marca e íconos SVG; `scripts/brand.sh` genera los PNG (requiere `rsvg-convert` e ImageMagick). |

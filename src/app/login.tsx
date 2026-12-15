@@ -8,6 +8,7 @@ import {
   type GoogleLoginOutcome,
   parseLoginParams,
 } from "../lib/google-login";
+import { LOGIN_COPY } from "../lib/welcome-copy";
 import { useAuth } from "../state/auth";
 import { colors } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
@@ -59,17 +60,20 @@ export default function Login() {
     <SafeAreaView style={ui.page}>
       <DemoBanner />
       <ScrollView contentContainerStyle={s.wrap}>
-        <AgentAvatar id="en-corto" size={84} />
         <View style={s.brandRow}>
-          <Text style={s.brand} accessibilityRole="header">
-            En Corto
-          </Text>
-          <View style={s.dot} />
+          <AgentAvatar id="en-corto" size={56} />
+          <View style={s.wordmark}>
+            <Text style={s.brand}>En Corto</Text>
+            <View style={s.dot} />
+          </View>
         </View>
-        <Text style={s.lead}>
-          Cobra tus consultas con CoDi. Te avisamos «¡Ya cayó!» cuando el banco
-          confirma.
-        </Text>
+
+        <View style={s.hero}>
+          <Text style={s.title} accessibilityRole="header">
+            {LOGIN_COPY.title}
+          </Text>
+          <Text style={s.lead}>{LOGIN_COPY.lead}</Text>
+        </View>
 
         {endedBy === "expired" && !error ? (
           <Text style={s.note} accessibilityLiveRegion="polite">
@@ -82,7 +86,7 @@ export default function Login() {
           onPress={() => start()}
           disabled={busy}
           accessibilityRole="button"
-          accessibilityLabel="Entrar con Google"
+          accessibilityLabel={LOGIN_COPY.cta}
           accessibilityState={{ disabled: busy, busy }}
           style={({ pressed }) => [
             s.cta,
@@ -91,33 +95,25 @@ export default function Login() {
           ]}
         >
           <GoogleMark />
-          <Text style={s.ctaText}>
-            {busy ? "Entrando…" : "Entrar con Google"}
-          </Text>
+          <Text style={s.ctaText}>{busy ? "Entrando…" : LOGIN_COPY.cta}</Text>
         </Pressable>
-        <Text style={s.hint}>
-          Tu cuenta de Google es tu cuenta de En Corto. No hay contraseña que
-          recordar.
-        </Text>
+        <Text style={s.hint}>{LOGIN_COPY.hint}</Text>
+
         {API_MOCK ? (
           <View style={s.demo}>
-            <Text style={s.hint}>Demo: entra como la cuenta de ejemplo.</Text>
-            <Pressable
+            <Text style={s.demoTitle}>Demo</Text>
+            <DemoLink
+              label="Ver el alta (cuenta nueva)"
+              a11y="Demo: cuenta nueva"
+              disabled={busy}
               onPress={() => start("signup")}
+            />
+            <DemoLink
+              label="Ver un error (sin acceso)"
+              a11y="Demo: cuenta sin acceso"
               disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Demo: cuenta nueva"
-            >
-              <Text style={s.demoLink}>Ver el alta (cuenta nueva)</Text>
-            </Pressable>
-            <Pressable
               onPress={() => start("no-vinculada")}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Demo: cuenta sin acceso"
-            >
-              <Text style={s.demoLink}>Ver un error (sin acceso)</Text>
-            </Pressable>
+            />
           </View>
         ) : null}
       </ScrollView>
@@ -125,38 +121,79 @@ export default function Login() {
   );
 }
 
+function DemoLink({
+  label,
+  a11y,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  a11y: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      style={({ pressed }) => [s.demoLink, pressed && s.ctaPressed]}
+    >
+      <Text style={s.demoLinkText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const s = StyleSheet.create({
-  wrap: { padding: 24, paddingTop: 56, gap: 8, flexGrow: 1 },
-  brandRow: { flexDirection: "row", alignItems: "flex-end", marginBottom: 8 },
+  wrap: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingTop: 40,
+    paddingBottom: 32,
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
+  },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  wordmark: { flexDirection: "row", alignItems: "flex-end" },
   brand: {
     color: colors.ink,
-    fontSize: 40,
-    fontWeight: "700",
-    letterSpacing: -1,
+    fontSize: 26,
+    fontWeight: "800",
+    letterSpacing: -0.6,
   },
   dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
     backgroundColor: colors.accent,
-    marginLeft: 6,
-    marginBottom: 12,
+    marginLeft: 4,
+    marginBottom: 8,
   },
-  lead: { color: colors.ink2, fontSize: 17, lineHeight: 25, marginBottom: 28 },
+  hero: { marginTop: 56, marginBottom: 36, gap: 14 },
+  title: {
+    color: colors.ink,
+    fontSize: 40,
+    lineHeight: 44,
+    fontWeight: "800",
+    letterSpacing: -1.2,
+  },
+  lead: { color: colors.ink2, fontSize: 18, lineHeight: 26 },
   note: { color: colors.ink, fontSize: 15, marginBottom: 16 },
   cta: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
-    minHeight: 52,
-    borderRadius: 14,
+    minHeight: 56,
+    borderRadius: 999,
     backgroundColor: colors.accent,
     marginTop: 8,
   },
   ctaOff: { opacity: 0.6 },
   ctaPressed: { opacity: 0.85 },
-  ctaText: { color: colors.accentInk, fontSize: 17, fontWeight: "700" },
+  ctaText: { color: colors.accentInk, fontSize: 18, fontWeight: "700" },
   mark: {
     width: 26,
     height: 26,
@@ -166,11 +203,24 @@ const s = StyleSheet.create({
     justifyContent: "center",
   },
   markG: { color: "#4285f4", fontSize: 16, fontWeight: "800", lineHeight: 20 },
-  hint: { color: colors.ink3, fontSize: 13, lineHeight: 19, marginTop: 14 },
-  demo: { marginTop: 24, gap: 10 },
-  demoLink: {
-    color: colors.ink2,
+  hint: {
+    color: colors.ink3,
     fontSize: 14,
+    lineHeight: 20,
+    marginTop: 14,
+    textAlign: "center",
+  },
+  demo: {
+    marginTop: "auto",
+    paddingTop: 40,
+    gap: 2,
+    alignItems: "flex-start",
+  },
+  demoTitle: { color: colors.ink3, fontSize: 13, fontWeight: "600" },
+  demoLink: { minHeight: 44, justifyContent: "center" },
+  demoLinkText: {
+    color: colors.ink2,
+    fontSize: 15,
     textDecorationLine: "underline",
   },
 });

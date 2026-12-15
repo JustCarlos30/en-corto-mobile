@@ -123,7 +123,7 @@ interface BankState {
 }
 
 const BANK_MESSAGE: Record<BankStatus, string> = {
-  "por-registrar": "Vamos a registrar tu CLABE con el banco en unos minutos.",
+  "por-registrar": "Vamos a registrar tu CLABE con el banco.",
   registrando: "Estamos registrando tu CLABE con el banco.",
   pendiente:
     "El banco está revisando tu cuenta. Te avisamos aquí en cuanto quede activa.",

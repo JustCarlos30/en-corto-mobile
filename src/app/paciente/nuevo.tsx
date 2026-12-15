@@ -1,6 +1,6 @@
 // Alta de un paciente. Guardar no le escribe a nadie: solo lo registra, con
 // el consentimiento que declara la operadora.
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -13,11 +13,16 @@ import {
 import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import { normalizePhone } from "../../lib/format";
+import { firstChargeDraft, WELCOME_COPY } from "../../lib/welcome-copy";
 import { colors, themed } from "../../theme/tokens";
 import { Button, ErrorBox, Field, ui } from "../../ui/kit";
 import { Text } from "../../ui/Text";
 
 export default function NuevoPaciente() {
+  // Desde «Cobra tu primera consulta»: al guardar se abre el chat con el cobro
+  // ya escrito (ella lo manda; no se envía solo).
+  const { cobrar } = useLocalSearchParams<{ cobrar?: string }>();
+  const firstCharge = cobrar === "1";
   const [alias, setAlias] = useState("");
   const [phone, setPhone] = useState("");
   const [consent, setConsent] = useState(false);
@@ -45,6 +50,12 @@ export default function NuevoPaciente() {
       );
       if (r.saved === 0) {
         setError("Ese teléfono ya estaba registrado.");
+      } else if (firstCharge) {
+        // Regresa al chat si ya estaba abajo; si no (vino de «Listo»), lo abre.
+        router.dismissTo({
+          pathname: "/chat",
+          params: { draft: firstChargeDraft(name), t: String(Date.now()) },
+        });
       } else {
         setDone(name);
         setAlias("");
@@ -110,9 +121,11 @@ export default function NuevoPaciente() {
         <View style={s.actions}>
           <Button label="Guardar paciente" onPress={save} busy={busy} />
           <Button
-            label="Listo"
+            label={firstCharge ? WELCOME_COPY.toChat : "Listo"}
             kind="ghost"
-            onPress={() => router.back()}
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace("/chat")
+            }
             disabled={busy}
           />
         </View>

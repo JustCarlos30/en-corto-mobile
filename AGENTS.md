@@ -33,7 +33,7 @@ El modelo o un formulario **propone** → la profesional **aprueba** → el work
 | El riel de abajo y el menú «Más» | `src/lib/navigation.ts`. |
 | Cómo se arma el Feed, Finanzas o «lo que ha hecho tu equipo» | `src/lib/feed.ts`, `finance.ts`, `team.ts` (lógica pura con pruebas). |
 | Hablar con la API, la sesión o los eventos | `src/api/client.ts`, `session.ts`, `sse.ts`; estado en `src/state/`. |
-| Entrar con Google o el alta | `src/app/login.tsx`, `src/lib/google-login.ts`, `src/app/alta.tsx`, `src/lib/onboarding-chat.ts`. |
+| Entrar con Google o el alta | `src/app/login.tsx`, `src/lib/google-login.ts`, `src/app/alta.tsx`, `src/lib/signup-steps.ts`, `src/app/bienvenida.tsx`, `src/lib/welcome.ts`. |
 | Push | `src/push.ts`, `src/lib/notifications.ts`, `src/lib/push-controller.ts` y `docs/push.md`. |
 | Modo demo | `src/api/mock/` (`server.ts`, `data.ts`). |
 | Colores y estilos | `src/theme/tokens.ts`; estilos con `themed(() => StyleSheet.create(...))`. |

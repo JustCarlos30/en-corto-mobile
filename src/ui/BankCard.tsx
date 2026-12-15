@@ -1,19 +1,37 @@
-// «Tu cuenta bancaria»: estado de la CLABE, la frase del banco tal cual, reintento
-// cuando se puede y corregirla. La usan la bienvenida y Ajustes. El estado se
-// actualiza solo con `bank.updated` (el worker registra la CLABE con pey).
+// Estado de la CLABE en una línea: «CLABE •••• 7198 · Activándose» y debajo
+// cuándo se activa (lib/bank.ts, bankLine: la única versión de esta frase).
+// Rechazada: la frase del banco, reintento cuando se puede y corregirla. La
+// usan Listo (sin tarjeta), Conectores y Ajustes. Se actualiza sola con
+// `bank.updated` (el worker registra la CLABE con pey).
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { ApiError, call, callWithStatus, errorMessage } from "../api/errors";
 import { useApi } from "../hooks/useApi";
-import { bankView, retryErrorMessage } from "../lib/bank";
+import { bankLine, retryErrorMessage } from "../lib/bank";
 import { useAppEvents } from "../state/events";
 import { colors, themed } from "../theme/tokens";
 import { Button, Card, Chip, ErrorBox, Loading, ui } from "./kit";
 import { Text } from "./Text";
 
-export function BankCard() {
+function Shell({ bare, children }: { bare?: boolean; children: ReactNode }) {
+  return bare ? (
+    <View style={ui.gapS}>{children}</View>
+  ) : (
+    <Card style={ui.gapS}>{children}</Card>
+  );
+}
+
+export function BankCard({
+  bare,
+  manage = true,
+}: {
+  /** Sin tarjeta alrededor (Listo). */
+  bare?: boolean;
+  /** Ofrece cambiar la CLABE (Conectores y Ajustes). */
+  manage?: boolean;
+}) {
   const me = useApi(() => call(api.GET("/me")), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,54 +74,60 @@ export function BankCard() {
   const { profile, bank } = me.data;
   if (!profile || !bank)
     return (
-      <Card>
+      <Shell bare={bare}>
         <Text style={ui.ink3}>
           Cuenta de la plataforma: no tiene cuenta bancaria propia.
         </Text>
-      </Card>
+      </Shell>
     );
-  const v = bankView(bank);
+  const l = bankLine(bank, profile.clabeMasked);
 
   return (
-    <Card style={ui.gapS}>
-      <View style={s.row}>
-        <Text style={ui.strong}>CLABE {profile.clabeMasked}</Text>
-        <Chip label={v.label} tone={v.tone} />
-      </View>
-      <Text style={ui.ink2}>{profile.holder}</Text>
-      <Text style={s.message} accessibilityLiveRegion="polite">
-        {v.message}
-      </Text>
-      {v.working ? (
-        <Text style={ui.ink3}>Se actualiza sola cuando el banco responde.</Text>
-      ) : null}
-      {v.status !== "activa" ? (
-        <Text style={ui.ink3}>
-          Mientras no esté activa, tus cobros llegan a la cuenta de la
-          plataforma.
+    <Shell bare={bare}>
+      <View
+        style={s.row}
+        accessible
+        accessibilityLabel={l.text}
+        accessibilityLiveRegion="polite"
+      >
+        <Text style={s.clabe}>{l.clabe}</Text>
+        <Text style={s.dot} accessibilityElementsHidden>
+          ·
         </Text>
-      ) : null}
-      {error ? <ErrorBox message={error} /> : null}
-      <View style={s.actions}>
-        {v.canRetry ? (
-          <Button
-            label="Volver a intentar"
-            hint="Pide otro registro con los mismos datos"
-            compact
-            onPress={retry}
-            busy={busy}
-          />
-        ) : null}
-        <Button
-          label={v.suggestFix ? "Corregir CLABE o titular" : "Cambiar CLABE"}
-          kind={v.canRetry ? "secondary" : v.suggestFix ? "primary" : "ghost"}
-          compact
-          hint="Abre tu perfil para editar la cuenta"
-          onPress={() => router.push("/perfil")}
-          disabled={busy}
-        />
+        <Chip label={l.label} tone={l.tone} />
       </View>
-    </Card>
+      {l.note ? <Text style={s.note}>{l.note}</Text> : null}
+      {l.error ? <Text style={s.note}>{l.error}</Text> : null}
+      {error ? <ErrorBox message={error} /> : null}
+      {l.canRetry || l.suggestFix || manage ? (
+        <View style={s.actions}>
+          {l.canRetry ? (
+            <Button
+              label="Volver a intentar"
+              hint="Pide otro registro con los mismos datos"
+              compact
+              onPress={retry}
+              busy={busy}
+            />
+          ) : null}
+          {l.suggestFix || manage ? (
+            <Button
+              label={
+                l.suggestFix ? "Corregir CLABE o titular" : "Cambiar CLABE"
+              }
+              kind={
+                l.canRetry ? "secondary" : l.suggestFix ? "primary" : "ghost"
+              }
+              compact
+              hint="Abre tu perfil para editar la cuenta"
+              onPress={() => router.push("/perfil")}
+              disabled={busy}
+              style={l.suggestFix ? undefined : s.ghost}
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </Shell>
   );
 }
 
@@ -112,10 +136,18 @@ const s = themed(() =>
     row: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "space-between",
-      gap: 12,
+      flexWrap: "wrap",
+      gap: 8,
     },
-    message: { color: colors.ink, fontSize: 15, lineHeight: 21 },
-    actions: { gap: 8, marginTop: 4 },
+    clabe: {
+      color: colors.ink,
+      fontSize: 17,
+      fontWeight: "600",
+      fontVariant: ["tabular-nums"],
+    },
+    dot: { color: colors.ink3, fontSize: 17 },
+    note: { color: colors.ink2, fontSize: 15, lineHeight: 21 },
+    actions: { gap: 8, marginTop: 4, alignItems: "flex-start" },
+    ghost: { marginLeft: -14 },
   }),
 );
