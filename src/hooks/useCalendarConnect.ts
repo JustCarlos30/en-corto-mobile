@@ -17,6 +17,14 @@ import {
 
 const bindings = createBindingStore();
 
+/**
+ * Quién quiere saber que terminó una conexión: cualquier pantalla montada con
+ * el calendario, no solo la que la empezó. En Android la vuelta de Google
+ * también abre `encorto://conexion` en el router y la pantalla que empezó
+ * puede haberse vuelto a montar mientras se canjeaba.
+ */
+const finished = new Set<() => void>();
+
 export type DemoChoice = "autorizado" | "cancelado" | "vencido" | "cerrado";
 
 export interface CalendarConnect {
@@ -38,6 +46,13 @@ export function useCalendarConnect(onConnected: () => void): CalendarConnect {
   const demo = useRef<((c: DemoChoice) => void) | null>(null);
   const done = useRef(onConnected);
   done.current = onConnected;
+  useEffect(() => {
+    const l = () => done.current();
+    finished.add(l);
+    return () => {
+      finished.delete(l);
+    };
+  }, []);
   useEffect(
     () => () => {
       // Al salir de la pantalla se suelta lo que quedaba a medias.
@@ -128,7 +143,7 @@ export function useCalendarConnect(onConnected: () => void): CalendarConnect {
               message: connectErrorMessage("complete", e),
             });
         }
-        done.current();
+        for (const l of finished) l();
       } catch (e) {
         setOutcome({
           kind: "failed",

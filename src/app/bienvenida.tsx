@@ -1,98 +1,39 @@
-// «Listo»: la única bienvenida, justo después del alta y una sola vez por cuenta
-// (state/onboarding.ts). El estado de la CLABE en una línea (BankCard), cobrar
-// la primera consulta (agrega al paciente y abre el chat con el cobro escrito),
-// conectar Google Calendar con el flujo de siempre e ir al chat.
+// La bienvenida después del alta, una sola vez por cuenta (state/onboarding.ts),
+// en dos fases de esta misma ruta: «Conecta tus herramientas» (ui/ToolsStep,
+// opcional) y «Listo». La fase se guarda en el teléfono, así que la vuelta de
+// Google (que puede volver a montar esta ruta) cae en la fase donde iba.
+//
+// «Listo»: el estado de la CLABE en una línea (BankCard), cobrar la primera
+// consulta (agrega al paciente y abre el chat con el cobro escrito) e ir al
+// chat. Si no conectó su agenda, una línea recuerda que está en Conectores.
 import { router } from "expo-router";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../api/client";
 import { call } from "../api/errors";
 import { useApi } from "../hooks/useApi";
-import { useCalendarConnect } from "../hooks/useCalendarConnect";
 import { firstName } from "../lib/signup-steps";
-import { WELCOME_COPY } from "../lib/welcome-copy";
-import { onboarding } from "../state/onboarding";
+import { showAgendaReminder, WELCOME_COPY } from "../lib/welcome-copy";
+import { onboarding, useWelcomePhase } from "../state/onboarding";
 import { colors, themed } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { BankCard } from "../ui/BankCard";
-import { Button, Chip, ui } from "../ui/kit";
+import { Button, ui } from "../ui/kit";
 import { DemoBanner } from "../ui/rows";
 import { Text } from "../ui/Text";
+import { ToolsStep } from "../ui/ToolsStep";
 
 const PROVIDER = "google-calendar";
 
-function Calendar() {
-  const conns = useApi(() => call(api.GET("/connections")), []);
-  const connect = useCalendarConnect(() => void conns.reload({ silent: true }));
-  const cal = conns.data?.items.find((c) => c.provider === PROVIDER);
-  if (!conns.data?.available || !cal) return null;
-
-  if (cal.state === "active")
-    return (
-      <View
-        style={s.connected}
-        accessible
-        accessibilityLabel={WELCOME_COPY.calendarConnected}
-        accessibilityLiveRegion="polite"
-      >
-        <Text style={s.connectedText}>Google Calendar</Text>
-        <Text style={s.dot}>·</Text>
-        <View>
-          <Chip label="Conectado" tone="ok" />
-        </View>
-      </View>
-    );
-
-  const failed =
-    connect.outcome && connect.outcome.kind !== "connected"
-      ? connect.outcome.kind === "already"
-        ? null
-        : connect.outcome.message
-      : null;
-
-  return (
-    <View style={s.block}>
-      <Button
-        label={WELCOME_COPY.calendar}
-        kind="secondary"
-        hint="Abre una ventana segura para autorizar con Google"
-        onPress={() => void connect.start(PROVIDER)}
-        busy={connect.busy && !connect.demoPending}
-        disabled={connect.demoPending}
-      />
-      <Text style={s.line}>{WELCOME_COPY.calendarLine}</Text>
-      {connect.demoPending ? (
-        <View style={s.demo}>
-          <Text style={s.demoTitle}>Modo demo: así regresaría Google</Text>
-          <View style={s.demoRow}>
-            <Button
-              label="Autorizar"
-              compact
-              style={s.demoBtn}
-              onPress={() => connect.demoChoose("autorizado")}
-            />
-            <Button
-              label="Cancelar"
-              kind="secondary"
-              compact
-              style={s.demoBtn}
-              onPress={() => connect.demoChoose("cancelado")}
-            />
-          </View>
-        </View>
-      ) : null}
-      {failed ? (
-        <Text style={s.error} accessibilityRole="alert">
-          {failed}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-export default function Bienvenida() {
+function Listo() {
   const me = useApi(() => call(api.GET("/me")), []);
+  const conns = useApi(() => call(api.GET("/connections")), []);
   const name = me.data?.profile?.name;
+  const connected =
+    conns.data?.items.find((c) => c.provider === PROVIDER)?.state === "active";
+  // Mientras se lee el estado no se muestra; si no se pudo leer, se recuerda.
+  const reminder =
+    !conns.loading && (conns.error != null || showAgendaReminder(connected));
 
   async function leave(go: () => void) {
     await onboarding.finish();
@@ -123,17 +64,41 @@ export default function Bienvenida() {
           />
         </View>
 
-        <Calendar />
-
         <Button
           label={WELCOME_COPY.toChat}
           kind="ghost"
           onPress={() => void leave(() => router.replace("/chat"))}
           style={s.link}
         />
+
+        {reminder ? (
+          <View style={s.reminder}>
+            <Text style={s.reminderText}>
+              {WELCOME_COPY.reminder.before}
+              <Text
+                style={s.reminderLink}
+                accessibilityRole="link"
+                onPress={() =>
+                  void leave(() => {
+                    router.replace("/chat");
+                    router.push("/conectores");
+                  })
+                }
+              >
+                {WELCOME_COPY.reminder.link}
+              </Text>
+              {WELCOME_COPY.reminder.after}
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+export default function Bienvenida() {
+  const phase = useWelcomePhase();
+  return phase === "herramientas" ? <ToolsStep /> : <Listo />;
 }
 
 const s = themed(() =>
@@ -157,27 +122,18 @@ const s = themed(() =>
       marginTop: 8,
     },
     main: { marginTop: 20 },
-    block: { gap: 8 },
-    line: { color: colors.ink2, fontSize: 15, lineHeight: 21 },
-    connected: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-      paddingVertical: 8,
-    },
-    connectedText: { color: colors.ink, fontSize: 17, fontWeight: "600" },
-    dot: { color: colors.ink3, fontSize: 17 },
-    error: { color: colors.danger, fontSize: 15, lineHeight: 21 },
-    demo: {
-      borderColor: colors.line,
-      borderWidth: 1,
-      borderRadius: 12,
-      padding: 12,
-      gap: 8,
-    },
-    demoTitle: { color: colors.ink2, fontSize: 13, fontWeight: "600" },
-    demoRow: { flexDirection: "row", gap: 8 },
-    demoBtn: { flex: 1 },
     link: { alignSelf: "center", marginTop: 4 },
+    reminder: { minHeight: 44, justifyContent: "center", marginTop: -8 },
+    reminderText: {
+      color: colors.ink2,
+      fontSize: 14,
+      lineHeight: 20,
+      textAlign: "center",
+    },
+    reminderLink: {
+      color: colors.ink,
+      fontWeight: "600",
+      textDecorationLine: "underline",
+    },
   }),
 );

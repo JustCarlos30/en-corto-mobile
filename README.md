@@ -25,7 +25,7 @@ La casa es el **chat con tu equipo**. Abajo hay cuatro lugares (Chat · Feed · 
 | --- | --- |
 | `login` | «Entrar con Google» → sesión (siempre en oscuro). |
 | `alta` | Sesión `signup`, un paso por pantalla: nombre, consultorio, precio, CLABE (dígito de control) y titular → «Revisa y activa». El avance se guarda en el teléfono sin la CLABE completa. Lógica en `src/lib/signup-steps.ts`. |
-| `bienvenida` | «Listo», una vez por cuenta tras el alta: estado de la CLABE, cobrar la primera consulta, Google Calendar e ir al chat. |
+| `bienvenida` | Una vez por cuenta tras el alta, en dos fases: «Conecta tus herramientas» (opcional: Google Calendar; Outlook «Pronto») y «Listo» (estado de la CLABE, cobrar la primera consulta, ir al chat). La vuelta de Google regresa a la fase donde iba. |
 | `(tabs)/chat` | Casa. El equipo arriba al centro (quién está trabajando); tocarlo abre `historial`. Aprobaciones dentro del chat; respuestas por eventos. |
 | `(tabs)/feed` | Lo que cae: pagos («¡Ya cayó!»), cobros enviados/vencidos/rechazados, recordatorios, pedidos y avisos de pacientes (`src/lib/feed.ts`). |
 | `(tabs)/finanzas` | Confirmado hoy / 7 días / este mes, pagados vs. por caer, barras de 7 días y pagos (`src/lib/finance.ts`). |
