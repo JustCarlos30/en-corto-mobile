@@ -37,7 +37,9 @@ function Calendar() {
       >
         <Text style={s.connectedText}>Google Calendar</Text>
         <Text style={s.dot}>·</Text>
-        <Chip label="Conectado" tone="ok" />
+        <View>
+          <Chip label="Conectado" tone="ok" />
+        </View>
       </View>
     );
 
@@ -161,7 +163,7 @@ const s = themed(() =>
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      minHeight: 50,
+      paddingVertical: 8,
     },
     connectedText: { color: colors.ink, fontSize: 17, fontWeight: "600" },
     dot: { color: colors.ink3, fontSize: 17 },

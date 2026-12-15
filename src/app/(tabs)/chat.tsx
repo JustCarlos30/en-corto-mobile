@@ -206,6 +206,9 @@ export default function Chat() {
     }
   }
 
+  // Sin actividad todavía: ni el equipo ni su historial (no ha hecho nada).
+  const quiet = messages.length === 0 && pendingCount === 0 && !waiting;
+
   async function send() {
     const body = text.trim();
     if (!body || sending) return;
@@ -236,10 +239,7 @@ export default function Chat() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={90}
     >
-      <TeamHeader
-        team={team}
-        quiet={messages.length === 0 && pendingCount === 0 && !waiting}
-      />
+      <TeamHeader team={team} quiet={quiet} />
       {loading ? (
         <Loading />
       ) : messages.length === 0 && error ? (
@@ -334,7 +334,7 @@ export default function Chat() {
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder="Escríbele a tu equipo"
+          placeholder={quiet ? "Escríbele a En Corto" : "Escríbele a tu equipo"}
           placeholderTextColor={colors.ink3}
           style={s.input}
           multiline

@@ -119,6 +119,11 @@ function BigInput({
       <TextInput
         placeholderTextColor={colors.ink3}
         autoFocus
+        // Enter avanza sin soltar el foco (si hay error, se sigue escribiendo).
+        submitBehavior="submit"
+        blurOnSubmit={false}
+        // En web el foco lo marca la caja (borde lima), no un segundo anillo.
+        {...({ dataSet: { focus: "box" } } as object)}
         {...props}
         onFocus={(e) => {
           setFocused(true);

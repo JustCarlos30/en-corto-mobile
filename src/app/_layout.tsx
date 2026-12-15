@@ -157,6 +157,7 @@ function WebSurfaces() {
     el.textContent = `
 :focus-visible { outline: 2px solid ${colors.accentText} !important; outline-offset: 2px !important; }
 input:focus-visible, textarea:focus-visible { outline-offset: 0 !important; }
+[data-focus="box"]:focus-visible { outline: none !important; }
 ::selection { background: ${colors.accent}; color: ${colors.accentInk}; }
 input, textarea { caret-color: ${colors.accentText}; }
 `;
