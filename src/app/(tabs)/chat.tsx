@@ -36,6 +36,7 @@ import {
   type ShownMessage,
 } from "../../lib/chat-order";
 import { type ChatShortcut, chatShortcuts } from "../../lib/chat-shortcuts";
+import { assistantParts } from "../../lib/chat-text";
 import { formatDateTime } from "../../lib/format";
 import {
   REACTIONS,
@@ -140,6 +141,8 @@ function Bubble({
   ]
     .filter(Boolean)
     .join(". ");
+  const parts = own ? null : assistantParts(m.text);
+  const shown = parts ? parts.map((x) => x.text).join("") : m.text;
   return (
     <View style={s.item}>
       <Pressable
@@ -148,13 +151,26 @@ function Bubble({
         style={[s.bubble, own ? s.out : s.in, failed && s.outFailed]}
         accessible
         accessibilityRole="text"
-        accessibilityLabel={`${own ? "Tú" : "Tu equipo"}: ${m.text}. ${meta}${failed ? `. ${failLine}` : ""}${reactionLabel ? `. ${reactionLabel}` : ""}`}
+        accessibilityLabel={`${own ? "Tú" : "Tu equipo"}: ${shown}. ${meta}${failed ? `. ${failLine}` : ""}${reactionLabel ? `. ${reactionLabel}` : ""}`}
         accessibilityHint="Mantén presionado para reaccionar"
         accessibilityActions={[{ name: "longpress", label: "Reaccionar" }]}
         onAccessibilityAction={onLongPress}
       >
         {own ? null : <AgentTag id="en-corto" background={colors.surface} />}
-        <Text style={[s.text, own && s.textOut]}>{m.text}</Text>
+        <Text style={[s.text, own && s.textOut]}>
+          {parts
+            ? parts.map((x, i) =>
+                x.bold ? (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: tramos fijos del mismo texto
+                  <Text key={i} style={s.bold}>
+                    {x.text}
+                  </Text>
+                ) : (
+                  x.text
+                ),
+              )
+            : m.text}
+        </Text>
         <Text style={[s.meta, own && s.metaOut]}>{meta}</Text>
       </Pressable>
 
@@ -693,6 +709,7 @@ const s = themed(() =>
       borderColor: colors.line,
     },
     text: { color: colors.ink, fontSize: 16, lineHeight: 22 },
+    bold: { fontWeight: "700" },
     textOut: { color: colors.accentInk },
     meta: { color: colors.ink2, fontSize: 12, alignSelf: "flex-end" },
     metaOut: { color: colors.accentInk, opacity: 0.7 },
