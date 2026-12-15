@@ -57,22 +57,6 @@ function Pulse() {
   return <Animated.View style={[s.dot, { opacity: o }]} />;
 }
 
-/** Palomita dibujada (dos trazos), nítida a cualquier tamaño. */
-function Tick({ size, color }: { size: number; color: string }) {
-  return (
-    <View
-      style={{
-        width: size,
-        height: size * 0.55,
-        borderLeftWidth: 2,
-        borderBottomWidth: 2,
-        borderColor: color,
-        transform: [{ rotate: "-45deg" }, { translateY: -size * 0.12 }],
-      }}
-    />
-  );
-}
-
 /** La marca de estado de un paso. */
 export function StateMark({ tone }: { tone: StepTone }) {
   return (
@@ -87,7 +71,9 @@ export function StateMark({ tone }: { tone: StepTone }) {
       accessible
       accessibilityLabel={TONE_WORD[tone]}
     >
-      {tone === "ok" ? <Tick size={9} color={colors.accentText} /> : null}
+      {tone === "ok" ? (
+        <Icon name="palomita" size={12} color={colors.accentText} />
+      ) : null}
       {tone === "live" ? <Pulse /> : null}
       {tone === "bad" ? <Text style={s.markBadText}>!</Text> : null}
       {tone === "off" ? <View style={s.dash} /> : null}
@@ -130,7 +116,7 @@ export function PickBox({
       {partial ? (
         <View style={s.boxDash} />
       ) : checked ? (
-        <Tick size={10} color={colors.accentInk} />
+        <Icon name="palomita" size={14} color={colors.accentInk} />
       ) : null}
     </Pressable>
   );

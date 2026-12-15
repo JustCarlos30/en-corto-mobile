@@ -115,7 +115,7 @@ export default function Hoy() {
 
       <View style={s.nav}>
         <Button
-          label="‹ Anterior"
+          label="Anterior"
           kind="secondary"
           compact
           hint="Ver el día anterior"
@@ -132,7 +132,7 @@ export default function Hoy() {
           style={s.navToday}
         />
         <Button
-          label="Siguiente ›"
+          label="Siguiente"
           kind="secondary"
           compact
           hint="Ver el día siguiente"

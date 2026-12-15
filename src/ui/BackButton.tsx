@@ -2,7 +2,7 @@
 import { router } from "expo-router";
 import { Pressable, StyleSheet } from "react-native";
 import { colors, themed } from "../theme/tokens";
-import { Text } from "./Text";
+import { Icon } from "./Icon";
 
 export function BackButton({ canGoBack }: { canGoBack?: boolean }) {
   if (!canGoBack) return null;
@@ -13,7 +13,7 @@ export function BackButton({ canGoBack }: { canGoBack?: boolean }) {
       accessibilityLabel="Volver"
       style={s.btn}
     >
-      <Text style={s.arrow}>←</Text>
+      <Icon name="volver" size={22} color={colors.ink} />
     </Pressable>
   );
 }
@@ -27,6 +27,5 @@ const s = themed(() =>
       justifyContent: "center",
       marginLeft: 4,
     },
-    arrow: { color: colors.ink, fontSize: 26, lineHeight: 30 },
   }),
 );

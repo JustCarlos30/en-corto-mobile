@@ -18,6 +18,7 @@ import { statusInfo, type Tone } from "../lib/format";
 import { plainText } from "../lib/plans";
 import { colors, radius, themed } from "../theme/tokens";
 import { AgentAvatar } from "./AgentAvatar";
+import { Icon } from "./Icon";
 import { Text } from "./Text";
 
 export function Title({
@@ -317,7 +318,9 @@ export function Checkbox({
       style={s.check}
     >
       <View style={[s.box, checked && s.boxOn, disabled && s.boxOff]}>
-        {checked ? <Text style={s.boxMark}>✓</Text> : null}
+        {checked ? (
+          <Icon name="palomita" size={14} color={colors.accentInk} />
+        ) : null}
       </View>
       <View style={s.checkBody}>{children}</View>
     </Pressable>
@@ -487,7 +490,6 @@ const s = themed(() =>
     },
     boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
     boxOff: { opacity: 0.35 },
-    boxMark: { color: colors.accentInk, fontWeight: "800", fontSize: 15 },
     checkBody: { flex: 1 },
     kv: {
       flexDirection: "row",

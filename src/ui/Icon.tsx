@@ -5,6 +5,9 @@ import { Image, type ImageStyle, type StyleProp } from "react-native";
 import { colors } from "../theme/tokens";
 
 const SOURCES = {
+  volver: require("../../assets/icons/volver.png"),
+  "chevron-izq": require("../../assets/icons/chevron-izq.png"),
+  palomita: require("../../assets/icons/palomita.png"),
   agenda: require("../../assets/icons/agenda.png"),
   ajustes: require("../../assets/icons/ajustes.png"),
   alma: require("../../assets/icons/alma.png"),

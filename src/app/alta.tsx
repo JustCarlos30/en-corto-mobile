@@ -144,7 +144,6 @@ function HintLine({ hint }: { hint: LiveHint | null }) {
       ]}
       accessibilityLiveRegion="polite"
     >
-      {hint.tone === "ok" ? "✓ " : ""}
       {hint.text}
     </Text>
   );
