@@ -19,6 +19,7 @@ import { formatDateTime } from "../../lib/format";
 import { useAppEvents } from "../../state/events";
 import { colors, radius } from "../../theme/tokens";
 import { Empty, ErrorBox, Loading, ui } from "../../ui/kit";
+import { InlinePlan } from "../../ui/PlanCard";
 
 /** Junta páginas sin repetir, más reciente primero. */
 function merge(a: ChatMessage[], b: ChatMessage[]): ChatMessage[] {
@@ -44,23 +45,35 @@ function Bubble({ m }: { m: ChatMessage }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <View
-      style={[s.bubble, mine ? s.out : s.in]}
-      accessible
-      accessibilityLabel={`${mine ? "Tú" : "Asistente"}: ${m.text}. ${meta}`}
-    >
-      <Text style={s.text}>{m.text}</Text>
+    <View style={s.item}>
+      <View
+        style={[s.bubble, mine ? s.out : s.in]}
+        accessible
+        accessibilityLabel={`${mine ? "Tú" : "Asistente"}: ${m.text}. ${meta}`}
+      >
+        <Text style={s.text}>{m.text}</Text>
+        {m.planId ? (
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: "/planes",
+                params: { plan: m.planId as string },
+              })
+            }
+            accessibilityRole="link"
+            accessibilityLabel="Ver el plan en Planes"
+            style={s.planLink}
+          >
+            <Text style={s.planLinkText}>Ver plan →</Text>
+          </Pressable>
+        ) : null}
+        <Text style={[s.meta, m.status === "failed" && s.metaBad]}>{meta}</Text>
+      </View>
       {m.planId ? (
-        <Pressable
-          onPress={() => router.push("/planes")}
-          accessibilityRole="link"
-          accessibilityLabel="Ver el plan propuesto"
-          style={s.planLink}
-        >
-          <Text style={s.planLinkText}>Ver plan →</Text>
-        </Pressable>
+        <View style={s.plan}>
+          <InlinePlan planId={m.planId} />
+        </View>
       ) : null}
-      <Text style={[s.meta, m.status === "failed" && s.metaBad]}>{meta}</Text>
     </View>
   );
 }
@@ -97,6 +110,17 @@ export default function Chat() {
   useEffect(() => {
     void loadLatest();
   }, [loadLatest, fromPush]);
+
+  // Una acción rápida deja un mensaje prellenado (`?draft=`): ella lo edita y
+  // lo manda; no se envía solo.
+  const { draft, t: draftAt } = useLocalSearchParams<{
+    draft?: string;
+    t?: string;
+  }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo cuando llega otro borrador.
+  useEffect(() => {
+    if (draft) setText(draft);
+  }, [draft, draftAt]);
 
   useAppEvents(["chat.message"], (e) => {
     if (
@@ -159,7 +183,7 @@ export default function Chat() {
           Asistente
         </Text>
         <Text style={ui.ink3}>
-          Lo mismo que por WhatsApp. Lo que proponga queda en Planes.
+          Pídele lo que necesites. Lo que proponga lo apruebas aquí mismo.
         </Text>
       </View>
       {loading ? (
@@ -239,7 +263,9 @@ const s = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   title: { color: colors.ink, fontSize: 28, fontWeight: "700" },
-  list: { padding: 16, gap: 8, flexGrow: 1 },
+  list: { padding: 16, gap: 12, flexGrow: 1 },
+  item: { gap: 8 },
+  plan: { alignSelf: "stretch" },
   bubble: {
     maxWidth: "85%",
     borderRadius: radius.bubble,
