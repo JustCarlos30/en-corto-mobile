@@ -9,7 +9,12 @@
 //
 // No depende de React Native para poder probarse en Node.
 import { checkClabe } from "../../lib/clabe";
-import { formatMoney, mxDay } from "../../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  mxDay,
+} from "../../lib/format";
 import { pushEnabled } from "../../lib/notifications";
 import type { SseFetch, SseResponse, StreamReader } from "../sse";
 import type {
@@ -133,6 +138,29 @@ function paginate<T>(items: T[], query: Record<string, string>) {
   return { items: page, nextCursor: next };
 }
 
+/** Lo que un paso del plan necesita al ejecutarse (el contrato solo expone el texto). */
+interface StepMeta {
+  chargeId?: string;
+  patientId?: string;
+  amountMinor?: number;
+  at?: string;
+  concept?: string;
+  attendance?: Charge["attendance"];
+}
+type NewStep = Omit<PlanStep, "state"> & { meta?: StepMeta };
+
+const ATTENDANCE_WORDS: Record<string, Charge["attendance"]> = {
+  asistio: "attended",
+  falto: "missed",
+  cancelada: "cancelled",
+};
+const ATTENDANCE_DONE: Record<Charge["attendance"], string> = {
+  scheduled: "agendada",
+  attended: "asistió",
+  missed: "no asistió",
+  cancelled: "canceló",
+};
+
 export function createMockServer(opts: MockOptions) {
   const now = opts.now ?? Date.now;
   const latency = opts.latency ?? 250;
@@ -157,6 +185,7 @@ export function createMockServer(opts: MockOptions) {
   const pushListeners = new Set<(p: MockPush) => void>();
   const workerMs = opts.workerMs ?? 0;
   const approving = new Set<string>();
+  const stepMeta = new WeakMap<PlanStep, StepMeta>();
 
   // ---- cuentas y sesiones -------------------------------------------------
 
@@ -259,6 +288,10 @@ export function createMockServer(opts: MockOptions) {
 
   function setPlanStatus(p: Plan, status: Plan["status"]) {
     p.status = status;
+    // Como el api real: un plan que vence no deja pasos «por aprobar».
+    if (status === "expired")
+      for (const st of p.steps)
+        if (st.state === "pending") st.state = "skipped";
     publish("plan.updated", { planId: p.id, status });
   }
 
@@ -307,8 +340,9 @@ export function createMockServer(opts: MockOptions) {
   }
 
   function proposePlan(
-    steps: Omit<PlanStep, "state">[],
+    steps: NewStep[],
     source: Plan["source"],
+    missing?: NonNullable<Plan["missing"]>,
   ): Plan {
     for (const p of db.plans)
       if (p.status === "pending") setPlanStatus(p, "expired");
@@ -318,7 +352,12 @@ export function createMockServer(opts: MockOptions) {
       source,
       createdAt: iso(),
       expiresAt: new Date(now() + 30 * 60_000).toISOString(),
-      steps: steps.map((s) => ({ ...s, state: "pending" })),
+      steps: steps.map(({ meta, ...step }) => {
+        const planStep: PlanStep = { ...step, state: "pending" };
+        if (meta) stepMeta.set(planStep, meta);
+        return planStep;
+      }),
+      ...(missing?.length ? { missing } : {}),
     };
     db.plans.unshift(plan);
     publish("plan.created", {
@@ -336,29 +375,43 @@ export function createMockServer(opts: MockOptions) {
 
   function executeStep(step: PlanStep): void {
     step.state = "done";
-    if (step.kind === "remind" && /Luis Hernández/.test(step.summary)) {
-      step.result = "Le escribí solo a Luis Hernández.";
-      const c = pendingLuis();
-      if (c) later(5000, () => bankConfirms(c));
+    const m = stepMeta.get(step);
+    const target = m?.chargeId
+      ? db.charges.find((c) => c.id === m.chargeId)
+      : undefined;
+    if (step.kind === "remind") {
+      // Con id de cobro (formulario de la app) o el de Luis del plan de la demo.
+      const c =
+        target ??
+        (/Luis Hernández/.test(step.summary) ? pendingLuis() : undefined);
+      step.result = `Le escribí a ${c?.patient.alias ?? "tu paciente"}.`;
+      if (c && c.patient.id === LUIS_PENDIENTE && c.status === "pending")
+        later(5000, () => bankConfirms(c));
       return;
     }
     if (step.kind === "attendance") {
-      const c = db.charges.find(
-        (x) => x.patient.id === LUIS_PENDIENTE && x.attendance === "scheduled",
-      );
-      if (c) c.attendance = "attended";
-      step.result = "Asistencia marcada.";
+      const c =
+        target ??
+        db.charges.find(
+          (x) =>
+            x.patient.id === LUIS_PENDIENTE && x.attendance === "scheduled",
+        );
+      const value = m?.attendance ?? "attended";
+      if (c) {
+        c.attendance = value;
+        publish("charge.updated", { chargeId: c.id, status: c.status });
+      }
+      step.result = `Asistencia marcada: ${ATTENDANCE_DONE[value]}.`;
       return;
     }
-    if (step.kind === "chargeNew" || step.kind === "charge") {
-      const [who = "", amount = "", when = "", concept = "Consulta"] =
-        step.summary
-          .replace(/^Cobrar\s+/i, "")
-          .split("|")
-          .map((s) => s.trim());
-      const patient =
-        db.patients.find((p) => fold(p.alias) === fold(who)) ??
-        (db.patients[0] as Patient);
+    if (step.kind === "move" && target && m?.at) {
+      target.appointmentAt = m.at;
+      publish("charge.updated", { chargeId: target.id, status: target.status });
+      step.result = `Cita movida al ${formatDateTime(m.at)}.`;
+      return;
+    }
+    if (step.kind === "chargeNew" && m?.patientId) {
+      const patient = db.patients.find((p) => p.id === m.patientId) as Patient;
       const c: Charge = {
         id: `c-${++ids}`,
         patient: {
@@ -366,11 +419,9 @@ export function createMockServer(opts: MockOptions) {
           alias: patient.alias,
           phoneLast4: patient.phone.slice(-4),
         },
-        amountMinor: Math.round(Number(amount) * 100) || PRICE,
-        concept,
-        appointmentAt: Number.isNaN(Date.parse(when))
-          ? iso()
-          : new Date(when).toISOString(),
+        amountMinor: m.amountMinor ?? PRICE,
+        concept: m.concept ?? "Consulta",
+        appointmentAt: m.at ?? iso(),
         status: "pending",
         attendance: "scheduled",
         payMethod: "push",
@@ -381,6 +432,8 @@ export function createMockServer(opts: MockOptions) {
       db.charges.push(c);
       publish("charge.updated", { chargeId: c.id, status: c.status });
       step.result = `Cobro de ${formatMoney(c.amountMinor)} enviado a ${patient.alias}.`;
+      // Solo en la demo: el «banco» confirma el pago unos segundos después.
+      later(8000, () => bankConfirms(c));
       return;
     }
     step.result = "Hecho.";
@@ -397,8 +450,81 @@ export function createMockServer(opts: MockOptions) {
     return `Van ${paid.length} de ${list.length}: ${formatMoney(total)} confirmados por el banco.`;
   }
 
+  /** «Reagenda … para mañana a las 11:00»: arma un paso `move` o pregunta lo que falta. */
+  function rescheduleReply(
+    text: string,
+  ): { text: string; planId?: string } | null {
+    const t = fold(text);
+    const patient =
+      db.patients.find((p) => t.includes(fold(p.alias))) ??
+      (() => {
+        const byFirst = db.patients.filter((p) =>
+          t.includes(fold(p.alias.split(" ")[0] ?? "~")),
+        );
+        return byFirst.length === 1 ? byFirst[0] : undefined;
+      })();
+    if (!patient)
+      return { text: "¿De quién es la cita? Dime el nombre del paciente." };
+    const charge = db.charges
+      .filter(
+        (c) =>
+          c.patient.id === patient.id &&
+          c.attendance === "scheduled" &&
+          c.status !== "cancelled" &&
+          Date.parse(c.appointmentAt) > now() - 12 * 3_600_000,
+      )
+      .sort((a, b) => a.appointmentAt.localeCompare(b.appointmentAt))[0];
+    if (!charge)
+      return {
+        text: `${patient.alias} no tiene una cita agendada que se pueda mover.`,
+      };
+    const after = t.split(/\bpara\b/)[1] ?? "";
+    const dayWord = /pasado manana/.test(after)
+      ? 2
+      : /manana/.test(after)
+        ? 1
+        : /\bhoy\b/.test(after)
+          ? 0
+          : null;
+    const clock = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/.exec(after);
+    if (dayWord === null && !clock)
+      return {
+        text: `¿Para cuándo la quieres? Dime el día y la hora, por ejemplo «mañana a las 11:00».`,
+      };
+    const oldDay = mxDay(new Date(charge.appointmentAt));
+    const base = dayWord === null ? oldDay : mxDay(new Date(now()), dayWord);
+    let hhmm = formatTime(charge.appointmentAt);
+    if (clock) {
+      let h = Number(clock[1]);
+      if (clock[3] === "pm" && h < 12) h += 12;
+      if (clock[3] === "am" && h === 12) h = 0;
+      if (h > 23) return { text: "Esa hora no existe. Dime una de 0 a 23." };
+      hhmm = `${String(h).padStart(2, "0")}:${clock[2] ?? "00"}`;
+    }
+    const at = new Date(`${base}T${hhmm}:00-06:00`).toISOString();
+    const plan = proposePlan(
+      [
+        {
+          n: 1,
+          kind: "move",
+          summary: `Mover la cita de ${patient.alias} (${formatDateTime(charge.appointmentAt)}) al ${formatDateTime(at)}`,
+          meta: { chargeId: charge.id, at },
+        },
+      ],
+      "assistant",
+    );
+    return {
+      text: `Listo, te dejé el cambio abajo. No le aviso a ${patient.alias} hasta que lo apruebes.`,
+      planId: plan.id,
+    };
+  }
+
   function assistantReply(text: string): { text: string; planId?: string } {
     const t = fold(text);
+    if (/reagend|\bmueve\b|\bmover\b|cambia.*cita/.test(t)) {
+      const r = rescheduleReply(text);
+      if (r) return r;
+    }
     const luis = pendingLuis();
     if (/recuerd|luis|falta/.test(t) && luis) {
       const plan = proposePlan(
@@ -749,18 +875,100 @@ export function createMockServer(opts: MockOptions) {
     if (!Array.isArray(steps) || steps.length < 1 || steps.length > 20) {
       return err(422, "unprocessable", "El plan necesita de 1 a 20 pasos.");
     }
-    const parsed: Omit<PlanStep, "state">[] = [];
+    // Mismos formatos que el api real (parseOperation): Cobrar/Cita, Recordar,
+    // Asistencia. Un paso inválido rechaza todo con 422 y dice cuál.
+    const parsed: NewStep[] = [];
+    const missing: NonNullable<Plan["missing"]> = [];
     for (const [i, raw] of steps.entries()) {
-      if (typeof raw !== "string" || raw.length > 300) {
-        return err(422, "unprocessable", `No entiendo el paso ${i + 1}.`);
-      }
-      if (/^Cobrar\s+[^|]+\|\s*\d+(\.\d+)?/i.test(raw))
-        parsed.push({ n: i + 1, kind: "chargeNew", summary: raw });
-      else if (/^Recordar/i.test(raw))
-        parsed.push({ n: i + 1, kind: "remind", summary: raw });
-      else return err(422, "unprocessable", `No entiendo el paso ${i + 1}.`);
+      const bad = (why: string) =>
+        err(422, "unprocessable", `Paso ${i + 1}: ${why}`);
+      if (typeof raw !== "string" || raw.length > 300)
+        return bad("no lo entiendo.");
+      const text = raw.trim();
+      const cobro = /^(?:cobrar|cita)\s+(.+)$/i.exec(text);
+      const recordar = /^recordar\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
+      const asistencia = /^asistencia\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
+      if (cobro) {
+        const [who = "", amount = "", when = "", concept = "Consulta"] = (
+          cobro[1] ?? ""
+        )
+          .split("|")
+          .map((v) => v.trim());
+        const pesos = Number(amount.replace(/^\$/, ""));
+        if (
+          !who ||
+          !(pesos > 0) ||
+          Number.isNaN(Date.parse(when)) ||
+          concept.length < 1 ||
+          concept.length > 40
+        )
+          return bad("revisa el cobro (nombre | monto | fecha | concepto).");
+        const hits = db.patients.filter((p) =>
+          fold(p.alias).includes(fold(who)),
+        );
+        const exact = hits.filter((p) => fold(p.alias) === fold(who));
+        const patient = exact.length === 1 ? exact[0] : hits[0];
+        if (hits.length === 0)
+          missing.push({
+            query: who,
+            reason: "No lo encontré en tus pacientes.",
+          });
+        else if (!exact.length && hits.length > 1)
+          missing.push({
+            query: who,
+            reason: `Hay ${hits.length} pacientes con ese nombre; escribe el nombre completo.`,
+          });
+        else if (patient && !patient.consent)
+          missing.push({
+            query: who,
+            reason: "No tiene consentimiento para mensajes y cobros.",
+          });
+        else if (patient) {
+          const amountMinor = Math.round(pesos * 100);
+          parsed.push({
+            n: parsed.length + 1,
+            kind: "chargeNew",
+            summary: `Cobrar ${formatMoney(amountMinor)} a ${patient.alias} · cita ${formatDateTime(when)} · ${concept}`,
+            meta: {
+              patientId: patient.id,
+              amountMinor,
+              at: new Date(when).toISOString(),
+              concept,
+            },
+          });
+        }
+      } else if (recordar) {
+        const c = db.charges.find((x) => x.id === recordar[1]);
+        const at = Date.parse(recordar[2] ?? "");
+        if (!c) return bad("no encuentro ese cobro.");
+        if (Number.isNaN(at) || at <= now())
+          return bad("la fecha del recordatorio ya pasó.");
+        parsed.push({
+          n: parsed.length + 1,
+          kind: "remind",
+          summary: `Recordarle a ${c.patient.alias} (•••• ${c.patient.phoneLast4}) su pago · ${formatDateTime(new Date(at).toISOString())}`,
+          meta: { chargeId: c.id, at: new Date(at).toISOString() },
+        });
+      } else if (asistencia) {
+        const c = db.charges.find((x) => x.id === asistencia[1]);
+        const value = ATTENDANCE_WORDS[fold(asistencia[2] ?? "")];
+        if (!c) return bad("no encuentro ese cobro.");
+        if (!value) return bad("usa asistio, falto o cancelada.");
+        parsed.push({
+          n: parsed.length + 1,
+          kind: "attendance",
+          summary: `${c.patient.alias}: ${ATTENDANCE_DONE[value]} a su cita de las ${formatTime(c.appointmentAt)}`,
+          meta: { chargeId: c.id, attendance: value },
+        });
+      } else return bad("no lo entiendo.");
     }
-    return ok(proposePlan(parsed, "app"), 201);
+    if (parsed.length === 0)
+      return err(
+        422,
+        "unprocessable",
+        `No pude preparar ningún cobro: ${missing.map((m) => `${m.query}, ${m.reason}`).join(" ")}`,
+      );
+    return ok(proposePlan(parsed, "app", missing), 201);
   });
 
   route("GET", "/plans/{id}", "operator", ({ params }) => {

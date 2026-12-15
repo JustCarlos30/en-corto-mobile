@@ -24,6 +24,7 @@ import {
   StatusChip,
   ui,
 } from "../../ui/kit";
+import { ChargeActions } from "../../ui/QuickActions";
 
 const ATTENDANCE: Record<Charge["attendance"], string> = {
   scheduled: "Agendada",
@@ -195,6 +196,8 @@ export default function CobroDetalle() {
           <KV k="Vence" v={formatDateTime(c.expiresAt)} />
         ) : null}
       </Card>
+
+      <ChargeActions charge={c} />
 
       {error ? <ErrorBox message={error} /> : null}
 

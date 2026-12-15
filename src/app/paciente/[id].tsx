@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   RefreshControl,
   ScrollView,
@@ -11,7 +11,16 @@ import { call } from "../../api/errors";
 import { useApi } from "../../hooks/useApi";
 import { formatPhone } from "../../lib/format";
 import { colors } from "../../theme/tokens";
-import { Card, Empty, ErrorBox, KV, Loading, Section, ui } from "../../ui/kit";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorBox,
+  KV,
+  Loading,
+  Section,
+  ui,
+} from "../../ui/kit";
 import { ChargeRow } from "../../ui/rows";
 
 export default function PacienteDetalle() {
@@ -64,6 +73,25 @@ export default function PacienteDetalle() {
         <KV k="Pagos confirmados" v={String(p.stats.verifiedPayments ?? 0)} />
         <KV k="Faltas" v={String(p.stats.missed ?? 0)} />
       </Card>
+      <View style={{ marginTop: 16 }}>
+        <Button
+          label="Nueva cita y cobro"
+          kind="secondary"
+          hint="Arma un plan para cobrarle sin escribirle al asistente"
+          disabled={!p.consent}
+          onPress={() =>
+            router.push({
+              pathname: "/accion",
+              params: { kind: "cobrar", alias: p.alias },
+            })
+          }
+        />
+        {!p.consent ? (
+          <Text style={[ui.ink3, { marginTop: 6 }]}>
+            Sin consentimiento no se le puede cobrar ni escribir.
+          </Text>
+        ) : null}
+      </View>
       <Section title="Historial de cobros">
         {p.charges.length ? (
           p.charges.map((c) => (
