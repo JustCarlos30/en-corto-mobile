@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  hrefForPush,
   PREF_FOR_PUSH,
   PUSH_PREFS,
   parsePushData,
-  prefPatch,
   pushEnabled,
   routeForPush,
   withPrefDefaults,
@@ -58,7 +56,6 @@ describe("ruta de cada aviso", () => {
       pathname: "/cobro/[id]",
       params: { id: "c 1" },
     });
-    expect(hrefForPush(d)).toBe("/cobro/c%201");
   });
 
   it("plan.created abre la aprobación con ese plan", () => {
@@ -67,14 +64,13 @@ describe("ruta de cada aviso", () => {
       pathname: "/planes",
       params: { plan: "plan-7" },
     });
-    expect(hrefForPush(d)).toBe("/planes?plan=plan-7");
   });
 
   it("chat.message abre el chat", () => {
-    expect(hrefForPush({ type: "chat.message", messageId: "m3" })).toBe(
-      "/chat?message=m3",
-    );
-    expect(hrefForPush({ type: "chat.message" })).toBe("/chat");
+    expect(
+      routeForPush({ type: "chat.message", messageId: "m3" }).pathname,
+    ).toBe("/chat");
+    expect(routeForPush({ type: "chat.message" }).pathname).toBe("/chat");
   });
 });
 
@@ -114,10 +110,6 @@ describe("preferencias", () => {
     expect(pushEnabled("payment.verified", prefs)).toBe(true);
     expect(pushEnabled("plan.created", prefs)).toBe(true);
     expect(pushEnabled("plan.created", undefined)).toBe(true);
-  });
-
-  it("el PATCH lleva solo lo que cambió", () => {
-    expect(prefPatch("planCreated", false)).toEqual({ planCreated: false });
   });
 });
 
@@ -163,6 +155,5 @@ describe("patient.alert", () => {
     expect(pushEnabled("patient.alert", undefined)).toBe(true);
     expect(pushEnabled("patient.alert", { patientAlert: false })).toBe(false);
     expect(PUSH_PREFS.some((p) => p.key === "patientAlert")).toBe(true);
-    expect(prefPatch("patientAlert", false)).toEqual({ patientAlert: false });
   });
 });

@@ -12,6 +12,7 @@ import { api, mockPushes } from "./api/client";
 import { API_MOCK } from "./api/config";
 import { type Banner, createPushController } from "./lib/push-controller";
 import { alerts } from "./state/alerts";
+import { chatFocus } from "./state/chat-focus";
 import { paidMoments } from "./state/paid";
 
 // Con la app abierta no se muestra el banner del sistema: lo reemplaza el
@@ -26,6 +27,7 @@ Notifications.setNotificationHandler({
 });
 
 export const push = createPushController({
+  isChatOpen: () => chatFocus.get(),
   navigate: (route) => router.push(route as never),
   // Tocar el aviso de un pago también muestra su «¡Ya cayó!».
   onPayment: (chargeId) => paidMoments.show({ chargeId, source: "push" }),
@@ -98,7 +100,7 @@ export function usePush(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
     registerDevice().catch(() => {
-      // Sin permiso o sin red: la app sigue; los avisos llegan por SSE y WhatsApp.
+      // Sin permiso o sin red: la app sigue; los avisos llegan por la conexión en vivo.
     });
     // Tras montar la navegación protegida: aplica el toque pendiente.
     const t = setTimeout(() => push.setReady(true), 0);

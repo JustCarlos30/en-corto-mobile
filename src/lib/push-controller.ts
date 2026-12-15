@@ -47,6 +47,11 @@ export interface PushControllerOptions {
    * «Avisos» (con la app cerrada solo el push lo trae; el SSE no).
    */
   onAlert?(data: PushData, key: string): void;
+  /**
+   * ¿La pantalla de chat está a la vista? Entonces un `chat.message` no abre
+   * banner: la respuesta ya se ve en el chat y el banner la repetiría.
+   */
+  isChatOpen?(): boolean;
   /** Cuánto dura el banner a la vista (ms). */
   bannerMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -110,6 +115,7 @@ export function createPushController(opts: PushControllerOptions) {
     handleForeground(n: NotificationLike): boolean {
       const data = parsePushData(n.request.content.data);
       if (!data || !ready) return false;
+      if (data.type === "chat.message" && opts.isChatOpen?.()) return false;
       if (data.type === "patient.alert")
         opts.onAlert?.(data, n.request.identifier);
       if (timer !== null) clearTimer(timer);

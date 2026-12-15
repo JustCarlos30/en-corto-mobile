@@ -119,7 +119,7 @@ export function pendingSummary(plans: readonly Plan[]): {
 
 /** 409 al aprobar o rechazar: venció, ya se decidió o lo reemplazó otro. */
 export const PLAN_STALE_MESSAGE =
-  "Este plan ya no está vigente: venció, ya se decidió o lo reemplazó otro más nuevo. Lo actualizo.";
+  "Esto ya no está vigente: venció, ya se decidió o lo reemplazó algo más nuevo. Lo actualizo.";
 
 /**
  * El servidor escribe los textos para WhatsApp: `*Alias*` es negrita ahí pero
@@ -169,11 +169,10 @@ export function planEndedTitle(
   now: number,
 ): string {
   if (plan.status === "done") return "Listo. Así quedó:";
-  if (plan.status === "rejected")
-    return "Rechazaste este plan. No se hizo nada.";
+  if (plan.status === "rejected") return "Lo rechazaste. No se hizo nada.";
   return Date.parse(plan.expiresAt) > now
-    ? "Reemplazado por un plan nuevo. No se hizo nada."
-    : "Este plan venció. No se hizo nada.";
+    ? "Lo reemplazó algo más nuevo. No se hizo nada."
+    : "Venció. No se hizo nada.";
 }
 
 /** Etiqueta corta del estado de un plan, con «Reemplazado» cuando lo fue. */

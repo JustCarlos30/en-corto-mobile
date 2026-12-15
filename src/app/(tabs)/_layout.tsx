@@ -21,7 +21,7 @@ function TabLabel({ label, focused }: { label: string; focused: boolean }) {
 
 const TABS: { name: string; title: string }[] = [
   { name: "index", title: "Hoy" },
-  { name: "planes", title: "Planes" },
+  { name: "planes", title: "Por aprobar" },
   { name: "chat", title: "Chat" },
   { name: "cobros", title: "Cobros" },
   { name: "pacientes", title: "Pacientes" },

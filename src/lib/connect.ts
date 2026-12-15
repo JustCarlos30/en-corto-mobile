@@ -13,8 +13,6 @@
 import { ApiError } from "../api/errors";
 
 export const RETURN_URL = "encorto://conexion";
-/** Cuánto vale la solicitud desde `connect` (10 min). */
-export const REQUEST_MS = 10 * 60_000;
 /** Cuánto hay para llamar a `complete` desde que Google regresó (5 min). */
 export const COMPLETE_MS = 5 * 60_000;
 

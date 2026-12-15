@@ -102,8 +102,8 @@ export default function Login() {
             <View style={s.dot} />
           </View>
           <Text style={s.lead}>
-            Cobra tus consultas por WhatsApp con CoDi. Te avisamos «¡Ya cayó!»
-            cuando el banco confirma.
+            Cobra tus consultas con CoDi. Te avisamos «¡Ya cayó!» cuando el
+            banco confirma.
           </Text>
 
           {endedBy === "expired" && step.kind === "phone" ? (

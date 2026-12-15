@@ -96,7 +96,7 @@ export default function Planes() {
       {focused.data && focused.data.status !== "pending" ? (
         <Card style={s.result}>
           <Text style={ui.strong}>
-            Ese plan ya no está por aprobar:{" "}
+            Eso ya no está por aprobar:{" "}
             {planStatusLabel(focused.data, Date.now()).toLowerCase()}.
           </Text>
         </Card>

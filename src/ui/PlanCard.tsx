@@ -201,9 +201,7 @@ function PendingPlan({
       {actionable ? (
         confirmReject ? (
           <View style={s.actions}>
-            <Text style={ui.ink}>
-              ¿Descartar el plan? No se hace ningún paso.
-            </Text>
+            <Text style={ui.ink}>¿Rechazarlo? No se hace ningún paso.</Text>
             <Button
               label="Sí, rechazar"
               kind="danger"
@@ -221,7 +219,7 @@ function PendingPlan({
           <View style={s.actions}>
             <Button
               label={open.length > 1 ? "Aprobar todo" : "Aprobar"}
-              hint="Ejecuta todos los pasos del plan"
+              hint="Hace todo lo que propone"
               onPress={() => approve(true)}
               busy={busy === "approve"}
               disabled={!!busy}
@@ -245,7 +243,7 @@ function PendingPlan({
         )
       ) : (
         <Text style={ui.ink3}>
-          Este plan ya no se puede aprobar. Pídele a En Corto uno nuevo.
+          Esto ya no se puede aprobar. Pídele a En Corto uno nuevo.
         </Text>
       )}
     </Card>
@@ -374,11 +372,11 @@ export function InlinePlan({ planId }: { planId: string }) {
     if (id === planId) void plan.reload({ silent: true });
   });
 
-  if (plan.loading) return <Loading label="Cargando el plan…" />;
+  if (plan.loading) return <Loading label="Cargando…" />;
   if (!plan.data)
     return (
       <ErrorBox
-        message={plan.error ?? "No pude cargar el plan."}
+        message={plan.error ?? "No pude cargar esto."}
         onRetry={() => plan.reload()}
       />
     );

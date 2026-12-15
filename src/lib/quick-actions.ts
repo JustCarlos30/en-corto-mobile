@@ -189,7 +189,7 @@ export const MESSAGE_MAX = 250;
 
 /** Una línea, antes de escribir: cuándo se puede mandar un mensaje. */
 export const MESSAGE_RULE =
-  "Solo puedes escribirle si él o ella te escribió en las últimas 24 horas. Si no, el servidor rechaza el plan y te dice por qué.";
+  "Solo puedes escribirle si él o ella te escribió en las últimas 24 horas. Si no, el servidor lo rechaza y te dice por qué.";
 
 export interface MessageForm {
   phone: string;

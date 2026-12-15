@@ -43,7 +43,7 @@ export const PUSH_PREFS: readonly {
     key: "planCreated",
     type: "plan.created",
     label: "Lo que tu equipo propone",
-    help: "Cuando hay un plan esperando tu sí.",
+    help: "Cuando hay algo esperando tu sí.",
   },
   {
     key: "chatMessage",
@@ -80,14 +80,6 @@ export function pushEnabled(
   prefs: NotificationPreferences | undefined,
 ): boolean {
   return withPrefDefaults(prefs)[PREF_FOR_PUSH[type]];
-}
-
-/** El cuerpo del PATCH: solo la preferencia que cambió (minProperties: 1). */
-export function prefPatch(
-  key: PushPrefKey,
-  value: boolean,
-): NotificationPreferences {
-  return { [key]: value };
 }
 
 export const ALERT_KINDS: readonly PatientAlertKind[] = [
@@ -176,29 +168,13 @@ export function routeForPush(data: PushData): PushRoute {
   }
 }
 
-/** Ruta como texto (para comparar y para el enlace de la app). */
-export function hrefForPush(data: PushData): string {
-  const r = routeForPush(data);
-  const path = r.pathname.replace(/\[(\w+)\]/g, (_, k: string) =>
-    encodeURIComponent(r.params?.[k] ?? ""),
-  );
-  const rest = Object.entries(r.params ?? {}).filter(
-    ([k]) => !r.pathname.includes(`[${k}]`),
-  );
-  if (rest.length === 0) return path;
-  const qs = rest
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-    .join("&");
-  return `${path}?${qs}`;
-}
-
 /** Texto del banner dentro de la app cuando el aviso llega con la app abierta. */
 export function bannerAction(type: PushType): string {
   switch (type) {
     case "payment.verified":
       return "Ver cobro";
     case "plan.created":
-      return "Revisar plan";
+      return "Revisar";
     case "chat.message":
       return "Abrir chat";
     case "patient.alert":

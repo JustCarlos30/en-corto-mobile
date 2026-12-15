@@ -11,7 +11,7 @@ import { Text } from "../ui/Text";
 export default function Equipo() {
   return (
     <ScrollView style={ui.page} contentContainerStyle={ui.pad}>
-      <Title sub="En Corto es un solo asistente. Estos nombres te dicen quién propone cada cosa que aprobarás.">
+      <Title sub="En Corto es uno solo. Estos nombres te dicen quién propone cada cosa que aprobarás.">
         Tu equipo
       </Title>
       <View style={ui.gapM}>

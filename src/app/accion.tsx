@@ -213,7 +213,7 @@ function CobrarForm({
         error={errors.concept}
       />
       <Text style={ui.ink3}>
-        Te armo el plan y tú lo apruebas. No se manda nada antes.
+        Lo preparo y tú lo apruebas. No se manda nada antes.
       </Text>
       <View style={s.submit}>
         <Button
@@ -517,7 +517,7 @@ function MensajeForm({
             help={`${left >= 0 ? `Te quedan ${left}` : `Te pasas ${-left}`} caracteres. Va tal cual, como mensaje libre.`}
           />
           <Text style={ui.ink3}>
-            Te armo el plan y tú lo apruebas. No se manda nada antes.
+            Lo preparo y tú lo apruebas. No se manda nada antes.
           </Text>
           <View style={s.submit}>
             <Button
@@ -601,7 +601,7 @@ export default function Accion() {
             />
           ) : result === "rejected" ? (
             <Card>
-              <Text style={ui.strong}>Plan rechazado. No se hizo nada.</Text>
+              <Text style={ui.strong}>Lo rechazaste. No se hizo nada.</Text>
             </Card>
           ) : (
             <PlanSummary plan={result} />

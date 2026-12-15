@@ -201,13 +201,13 @@ describe("etapas visibles", () => {
         { status: "expired", expiresAt: "2026-12-14T12:20:00Z" },
         now,
       ),
-    ).toMatch(/Reemplazado por un plan nuevo/);
+    ).toMatch(/Lo reemplazó algo más nuevo/);
     expect(
       planEndedTitle(
         { status: "expired", expiresAt: "2026-12-14T11:30:00Z" },
         now,
       ),
-    ).toMatch(/venció/);
+    ).toMatch(/Venció/);
     expect(planEndedTitle({ status: "done", expiresAt: "" }, now)).toMatch(
       /Listo/,
     );

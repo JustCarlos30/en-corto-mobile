@@ -4,7 +4,7 @@
 // que la app ya tiene (el tipo de paso del plan, el tipo de evento) y nunca de
 // una actividad inventada. Ningún agente es un modelo aparte, y El Banco ni
 // siquiera es IA: solo cuenta lo que el banco confirma.
-import type { AppEventType, PlanStep } from "../api/types";
+import type { PlanStep } from "../api/types";
 
 export type AgentId =
   | "en-corto"
@@ -30,7 +30,7 @@ export const AGENTS: readonly Agent[] = [
   {
     id: "en-corto",
     name: "En Corto",
-    does: "Habla contigo y arma el plan: qué cobrar, a quién y cuánto. Manda los cobros CoDi que apruebes.",
+    does: "Habla contigo y te propone qué cobrar, a quién y cuánto. Manda los cobros CoDi que apruebes.",
     never: "Cobrar sin tu «sí». Primero te enseña a quién y cuánto.",
     ai: true,
   },
@@ -111,33 +111,4 @@ export function agentForStep(step: Pick<PlanStep, "kind">): Agent {
 /** «Me falta para cobrar»: personas sin registro único o sin permiso. */
 export function agentForMissing(): Agent {
   return agentById("quien");
-}
-
-/**
- * Qué agente firma un evento. Solo dos tienen una atribución cierta: el pago
- * confirmado lo dice El Banco y la respuesta del chat la dice En Corto. Los
- * demás eventos (avisos de pacientes, cambios de cobro…) no se atribuyen.
- */
-export function agentForEvent(type: AppEventType): Agent | null {
-  if (type === "payment.verified") return agentById("banco");
-  if (type === "chat.message") return agentById("en-corto");
-  return null;
-}
-
-/** Agentes que intervienen en un plan, sin repetir y en orden de aparición. */
-export function planAgents(plan: {
-  steps: readonly Pick<PlanStep, "kind">[];
-  missing?: unknown[];
-}): Agent[] {
-  const seen = new Set<AgentId>();
-  const out: Agent[] = [];
-  const add = (a: Agent) => {
-    if (!seen.has(a.id)) {
-      seen.add(a.id);
-      out.push(a);
-    }
-  };
-  if (plan.missing?.length) add(agentForMissing());
-  for (const s of plan.steps) add(agentForStep(s));
-  return out;
 }

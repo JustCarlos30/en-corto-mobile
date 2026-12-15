@@ -3,10 +3,8 @@ import type { PlanStep } from "../api/types";
 import {
   AGENTS,
   agentById,
-  agentForEvent,
   agentForMissing,
   agentForStep,
-  planAgents,
   STEP_AGENT,
 } from "./agents";
 
@@ -73,25 +71,7 @@ describe("agente de cada paso", () => {
   });
 });
 
-describe("agente de cada evento", () => {
-  it("solo atribuye lo que es cierto", () => {
-    expect(agentForEvent("payment.verified")?.id).toBe("banco");
-    expect(agentForEvent("chat.message")?.id).toBe("en-corto");
-    expect(agentForEvent("patient.alert")).toBeNull();
-    expect(agentForEvent("charge.updated")).toBeNull();
-    expect(agentForEvent("bank.updated")).toBeNull();
-  });
-});
-
-describe("planAgents", () => {
-  it("lista sin repetir, con Quién es quién primero si hay dudas", () => {
-    const ids = planAgents({
-      steps: [{ kind: "remind" }, { kind: "attendance" }, { kind: "move" }],
-      missing: [{ query: "Luis" }],
-    }).map((a) => a.id);
-    expect(ids).toEqual(["quien", "recordatorio", "agenda"]);
-  });
-
+describe("tabla de pasos", () => {
   it("existe cada id de la tabla", () => {
     for (const id of Object.values(STEP_AGENT))
       expect(agentById(id).id).toBe(id);
