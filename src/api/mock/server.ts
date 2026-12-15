@@ -736,6 +736,33 @@ export function createMockServer(opts: MockOptions) {
     return `Van ${paid.length} de ${list.length}: ${formatMoney(total)} confirmados por el banco.`;
   }
 
+  /** Una cita nueva con su cobro (paso `chargeNew`), por aprobar. */
+  function chargeNewReply(
+    patient: Patient,
+    at: string,
+  ): { text: string; planId: string } {
+    const plan = proposePlan(
+      [
+        {
+          n: 1,
+          kind: "chargeNew",
+          summary: `Cobrar ${formatMoney(PRICE)} a ${patient.alias} · cita ${formatDateTime(at)} · Consulta`,
+          meta: {
+            patientId: patient.id,
+            amountMinor: PRICE,
+            at,
+            concept: "Consulta",
+          },
+        },
+      ],
+      "assistant",
+    );
+    return {
+      text: `Te dejé la cita de ${patient.alias} con su cobro por aprobar. Nada sale hasta que lo apruebes.`,
+      planId: plan.id,
+    };
+  }
+
   /** «Reagenda … para mañana a las 11:00»: arma un paso `move` o pregunta lo que falta. */
   function rescheduleReply(
     text: string,
@@ -955,6 +982,8 @@ export function createMockServer(opts: MockOptions) {
         return { text: when };
       }
       const at = new Date(`${when.day}T${when.hhmm}:00-06:00`).toISOString();
+      // «… y mándale su cobro»: la cita con su cobro en un solo paso.
+      if (/\bcobr/.test(t)) return chargeNewReply(w.one, at);
       const plan = proposePlan(
         [
           {
@@ -976,6 +1005,13 @@ export function createMockServer(opts: MockOptions) {
     if (/\bcobra\b|\bcobrales?\b|manda.*cobros?/.test(t)) {
       const list = todays();
       const drafts = list.filter((c) => c.status === "draft");
+      // «Cóbrale a Ana la consulta de hoy» sin cita creada: cita y cobro hoy.
+      const named = whoIs(t).one;
+      if (named && !list.some((c) => c.patient.id === named.id)) {
+        const hour = new Date(now() + 3_600_000);
+        hour.setUTCMinutes(0, 0, 0);
+        return chargeNewReply(named, hour.toISOString());
+      }
       if (drafts.length === 0) {
         const paid = list.filter((c) => c.status === "verified");
         const waiting = list.filter((c) => c.status === "pending");

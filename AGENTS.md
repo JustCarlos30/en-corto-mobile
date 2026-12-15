@@ -23,6 +23,7 @@ El modelo o un formulario **propone** → la profesional **aprueba** → el work
 | Un aviso push abre su pantalla (`payment.verified` → cobro, `plan.created` → «Por aprobar», `chat.message` → chat, `patient.alert` → avisos); con la app abierta no repite el banner de un chat a la vista. | `src/lib/notifications.ts`, `src/lib/push-controller.ts`; sus pruebas. |
 | La CLABE se valida con su dígito verificador antes de mandarla. | `src/lib/clabe.ts`; `src/lib/clabe.test.ts`. |
 | Cada destino de la navegación existe como ruta; el equipo y sus nombres son los mismos que en la web. El orden del chat compara el instante real y en empate va primero lo de ella (`src/lib/chat-order.test.ts`). | `src/lib/navigation.test.ts`, `src/lib/agents.test.ts`, `src/lib/team.test.ts`. |
+| Las sugerencias del chat y «Primeros pasos» salen solo de datos del servidor; cargando o con error no dicen «no tienes clientes» ni palomean nada. En el teléfono solo se guarda si la tarjeta está cerrada o plegada. | `src/lib/chat-shortcuts.ts`, `src/lib/first-steps.ts`, `src/lib/account-signals.ts`; sus pruebas. |
 | El simulador respeta el contrato (SSE, refresh, 202 al cancelar con worker lento). | `src/api/mock/server.test.ts`, `contrato-nuevo.test.ts`. |
 
 ## Dónde mirar primero
@@ -32,6 +33,7 @@ El modelo o un formulario **propone** → la profesional **aprueba** → el work
 | Una pantalla | `src/app/<ruta>.tsx` (rutas de expo-router; las pestañas, en `src/app/(tabs)/`). |
 | La barra de abajo (tres íconos) y el menú de la izquierda | `src/lib/navigation.ts`; el menú es `src/ui/AppDrawer.tsx`. |
 | El chat: orden, reintentar, reacciones, sugerencias, dictado | `src/app/(tabs)/chat.tsx`; lógica en `src/lib/chat-order.ts`, `reactions.ts`, `chat-shortcuts.ts`, `dictation.ts`. |
+| «Primeros pasos» y dónde va la cuenta (lo que alimenta las sugerencias) | `src/lib/account-signals.ts`, `src/lib/first-steps.ts` (lógica pura con pruebas); datos en `src/hooks/useAccountSignals.ts`; tarjeta en `src/ui/FirstStepsCard.tsx`. |
 | Quién actúa arriba del chat y «Actividad del equipo» | `src/lib/active-agent.ts`, `src/lib/activity.ts`; personajes animados en `src/ui/LiveAgent.tsx`. |
 | Cómo se arma el Feed, Finanzas o «lo que ha hecho tu equipo» | `src/lib/feed.ts`, `finance.ts`, `team.ts` (lógica pura con pruebas). |
 | Hablar con la API, la sesión o los eventos | `src/api/client.ts`, `session.ts`, `sse.ts`; estado en `src/state/`. |

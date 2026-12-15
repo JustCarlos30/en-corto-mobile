@@ -24,6 +24,7 @@ import {
 import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
 import type { Plan } from "../../api/types";
+import { useAccountSignals } from "../../hooks/useAccountSignals";
 import { useApi } from "../../hooks/useApi";
 import { activeAgents } from "../../lib/active-agent";
 import { agentById } from "../../lib/agents";
@@ -34,7 +35,20 @@ import {
   mergeMessages,
   type ShownMessage,
 } from "../../lib/chat-order";
-import { type ChatShortcut, chatShortcuts } from "../../lib/chat-shortcuts";
+import {
+  type ChatShortcut,
+  chatShortcuts,
+  type ShortcutId,
+} from "../../lib/chat-shortcuts";
+import {
+  cardMode,
+  type FirstStep,
+  type FirstStepId,
+  firstSteps,
+  sawIncomplete,
+  shouldCelebrate,
+  showInMenu,
+} from "../../lib/first-steps";
 import { formatDateTime } from "../../lib/format";
 import { messageText } from "../../lib/plans";
 import {
@@ -47,11 +61,18 @@ import {
 import { useVocab } from "../../state/business";
 import { chatFocus } from "../../state/chat-focus";
 import { useAppEvents } from "../../state/events";
+import {
+  loadFirstStepsPrefs,
+  setFirstStepsPending,
+  updateFirstStepsPrefs,
+  useFirstStepsPrefs,
+} from "../../state/first-steps";
 import { loadReactions, react, useReactions } from "../../state/reactions";
 import { setAnswering, teamLive } from "../../state/team-live";
 import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
 import { Dictate } from "../../ui/Dictate";
+import { FirstStepsCard } from "../../ui/FirstStepsCard";
 import { Icon } from "../../ui/Icon";
 import { KeyboardScreen } from "../../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../../ui/kit";
@@ -64,6 +85,13 @@ import { TypingBubble } from "../../ui/TypingBubble";
 
 const newClientId = () =>
   `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** La sugerencia de abajo que hace lo mismo que cada paso (para no repetirla). */
+const STEP_SHORTCUT: Partial<Record<FirstStepId, ShortcutId>> = {
+  cliente: "primer-cliente",
+  cita: "primera-cita",
+  calendario: "conectar",
+};
 
 /** Sin respuesta en este tiempo, los puntos se quitan (y se dice). */
 const REPLY_PATIENCE_MS = 90_000;
@@ -356,23 +384,39 @@ export default function Chat() {
     () => (plans.data?.items ?? []).filter((p) => p.status === "pending"),
     [plans.data],
   );
-  const pendingCount = pendingPlans.reduce(
-    (n, p) => n + p.steps.filter((st) => st.state === "pending").length,
-    0,
-  );
+  // Mientras no se leen los planes, no se sabe si hay algo por aprobar.
+  const pendingCount =
+    plans.data && !plans.error
+      ? pendingPlans.reduce(
+          (n, p) => n + p.steps.filter((st) => st.state === "pending").length,
+          0,
+        )
+      : null;
 
-  // Sin clientes (cuenta nueva) el primer paso es agregar uno.
-  const clients = useApi(
-    () => call(api.GET("/patients", { params: { query: { limit: 1 } } })),
-    [],
-  );
-  const reloadClients = clients.reload;
-  useFocusEffect(
-    useCallback(() => {
-      void reloadClients({ silent: true });
-    }, [reloadClients]),
-  );
-  const noClients = clients.data?.items.length === 0;
+  // Dónde va la cuenta (clientes, cobros, hoy, calendario, banco), al día con
+  // el foco, la vuelta al frente y los eventos: de ahí salen las sugerencias y
+  // «Primeros pasos».
+  const account = useAccountSignals(pendingCount);
+  const steps = firstSteps(account.signals, v);
+  const prefs = useFirstStepsPrefs();
+  useEffect(() => {
+    if (account.operatorId) void loadFirstStepsPrefs(account.operatorId);
+  }, [account.operatorId]);
+  const seenIncomplete = useRef(false);
+  if (sawIncomplete(steps)) seenIncomplete.current = true;
+  const [celebrating, setCelebrating] = useState(false);
+  const celebrate =
+    !!prefs && shouldCelebrate(steps, prefs, seenIncomplete.current);
+  useEffect(() => {
+    if (!celebrate) return;
+    setCelebrating(true);
+    updateFirstStepsPrefs({ celebrated: true });
+  }, [celebrate]);
+  const inMenu = showInMenu(steps);
+  useEffect(() => {
+    setFirstStepsPending(inMenu);
+  }, [inMenu]);
+  useEffect(() => () => setFirstStepsPending(false), []);
 
   // ¿El equipo le debe respuesta? Solo de lo que ella mandó en esta sesión.
   const waiting = sentAt !== null && awaitingReply(messages) && !slow;
@@ -544,6 +588,18 @@ export default function Chat() {
     void deliver(m.text);
   }
 
+  function runStep(step: FirstStep) {
+    if (step.action.draft) {
+      setText(step.action.draft);
+      return;
+    }
+    if (step.action.href)
+      router.push({
+        pathname: step.action.href,
+        params: step.action.params,
+      } as never);
+  }
+
   function runShortcut(c: ChatShortcut) {
     if (c.draft) {
       setText(c.draft);
@@ -555,21 +611,43 @@ export default function Chat() {
   }
 
   const empty = !loading && messages.length === 0 && !error;
-  const suggestions = chatShortcuts({
-    pending: pendingCount,
-    noClients,
-    typing: text.trim().length > 0,
-    // El aviso de chat vacío ya trae «Agrega a tu primer…»: no se repite abajo.
-    dismissed:
-      empty && noClients
-        ? new Set([...dismissed, "primer-cliente"])
-        : dismissed,
-    vocab: v,
-  });
+  // En el chat vacío habla quien tiene el paso que sigue, con su botón.
+  const guide = empty ? steps.next : null;
+  const covered = guide ? STEP_SHORTCUT[guide.id] : undefined;
+  const cardView = prefs
+    ? cardMode(steps, prefs, celebrating, seenIncomplete.current)
+    : "hidden";
+  // Con el chat vacío, la tarjeta y el botón del equipo ya dicen qué sigue:
+  // abajo no se repite. Sin tarjeta, solo se quita lo que ofrece el botón.
+  const suggestions =
+    guide && cardView !== "hidden"
+      ? []
+      : chatShortcuts({
+          signals: account.signals,
+          typing: text.trim().length > 0,
+          dismissed: covered ? new Set([...dismissed, covered]) : dismissed,
+          vocab: v,
+        });
 
   return (
     <KeyboardScreen style={ui.page}>
       <TeamHeader agents={agents} hop={hop} />
+      {cardView !== "hidden" ? (
+        <FirstStepsCard
+          list={steps}
+          mode={cardView}
+          onStep={runStep}
+          onToggle={() =>
+            updateFirstStepsPrefs({
+              collapsed: !(prefs?.collapsed ?? false),
+            })
+          }
+          onClose={() => {
+            if (celebrating) setCelebrating(false);
+            else updateFirstStepsPrefs({ dismissed: true });
+          }}
+        />
+      ) : null}
       {loading ? (
         <Loading />
       ) : messages.length === 0 && error ? (
@@ -579,29 +657,44 @@ export default function Chat() {
       ) : empty ? (
         // Fuera de la lista invertida: así nunca sale volteado (en Android la
         // lista invertida voltea en los dos ejes).
-        <View style={s.empty}>
-          <LiveAgent id="en-corto" size={72} motion="idle" />
-          <Text style={s.emptyTitle} accessibilityRole="header">
-            Escríbele a tu equipo.
-          </Text>
-          <Text style={s.emptyText}>
-            {noClients
-              ? `Empieza por agregar a tu primer ${v.client}; luego pídele «Cobra mis citas de hoy».`
-              : "Prueba «Cobra mis citas de hoy». Lo que te proponga lo apruebas aquí mismo."}
-          </Text>
-          {noClients ? (
+        guide ? (
+          <ScrollView
+            style={s.emptyScroll}
+            contentContainerStyle={s.emptyGuide}
+            keyboardShouldPersistTaps="handled"
+          >
+            <LiveAgent id={guide.agent} size={56} motion="idle" />
+            <Text style={s.emptyWho}>{agentById(guide.agent).name}</Text>
+            <Text
+              style={s.emptySay}
+              accessibilityRole="header"
+              accessibilityLiveRegion="polite"
+            >
+              {guide.say}
+            </Text>
             <Button
-              label={`Agrega a tu primer ${v.client}`}
-              onPress={() =>
-                router.push({
-                  pathname: "/paciente/nuevo",
-                  params: { cobrar: "1" },
-                })
+              label={guide.actionLabel}
+              hint={
+                guide.action.draft
+                  ? "Escribe el mensaje por ti; tú lo mandas"
+                  : undefined
               }
+              onPress={() => runStep(guide)}
               style={s.emptyBtn}
             />
-          ) : null}
-        </View>
+          </ScrollView>
+        ) : (
+          <View style={s.empty}>
+            <LiveAgent id="en-corto" size={72} motion="idle" />
+            <Text style={s.emptyTitle} accessibilityRole="header">
+              Escríbele a tu equipo.
+            </Text>
+            <Text style={s.emptyText}>
+              Prueba «Cobra mis citas de hoy». Lo que te proponga lo apruebas
+              aquí mismo.
+            </Text>
+          </View>
+        )
       ) : (
         <FlatList
           inverted
@@ -800,6 +893,23 @@ const s = themed(() =>
       textAlign: "center",
     },
     emptyBtn: { marginTop: 10 },
+    emptyScroll: { flex: 1 },
+    emptyGuide: {
+      flexGrow: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 32,
+      paddingVertical: 16,
+      gap: 8,
+    },
+    emptyWho: { color: colors.ink3, fontSize: 13, marginTop: 4 },
+    emptySay: {
+      color: colors.ink,
+      fontSize: 19,
+      lineHeight: 26,
+      fontWeight: "700",
+      textAlign: "center",
+    },
     error: {
       color: colors.danger,
       fontSize: 13,
