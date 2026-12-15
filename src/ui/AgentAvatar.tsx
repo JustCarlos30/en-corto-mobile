@@ -192,7 +192,18 @@ export function AgentAvatar({
   background = colors.surface,
 }: AgentAvatarProps) {
   const look = LOOKS[id];
-  const pal = PALETTES[palette ?? look.palette];
+  // Los personajes de paleta oscura (el humo de El Recordatorio) se pierden
+  // sobre el fondo oscuro, y los crema (La Agenda, El Banco) sobre el claro:
+  // ahí pasan a gris, para que todo el equipo se vea del mismo tamaño y sin caja.
+  const asked = palette ?? look.palette;
+  const scheme = currentScheme();
+  const pal =
+    PALETTES[
+      (asked === "humo" && scheme === "dark") ||
+      (asked === "crema" && scheme === "light")
+        ? "gris"
+        : asked
+    ];
   const face: Face = FACES[mood ?? look.mood];
   const k = size / 120;
   const fills = useMemo(
@@ -292,19 +303,7 @@ export function AgentAvatar({
       {eyes}
     </View>
   );
-  // Los personajes de paleta oscura (el humo de El Recordatorio) se pierden
-  // sobre el fondo oscuro de la app, y los crema (La Agenda, El Banco) sobre el
-  // claro: van sobre una baldosa que los separa del fondo.
-  const name = palette ?? look.palette;
-  const scheme = currentScheme();
-  const tile =
-    name === "humo" && scheme === "dark"
-      ? s.tile
-      : name === "crema" && scheme === "light"
-        ? s.tileDark
-        : null;
-  if (!tile) return figure;
-  return <View style={[tile, { padding: size * 0.1 }]}>{figure}</View>;
+  return figure;
 }
 
 /** Avatar y nombre en una línea chica (para decir quién propone cada paso). */
@@ -330,16 +329,6 @@ export function AgentTag({
 
 const s = themed(() =>
   StyleSheet.create({
-    tile: {
-      backgroundColor: "#d8d7cd",
-      borderRadius: 10,
-      alignSelf: "flex-start",
-    },
-    tileDark: {
-      backgroundColor: "#45483c",
-      borderRadius: 10,
-      alignSelf: "flex-start",
-    },
     tag: { flexDirection: "row", alignItems: "center", gap: 6 },
     tagName: { color: colors.ink2, fontSize: 12, fontWeight: "600" },
   }),

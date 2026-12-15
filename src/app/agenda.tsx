@@ -100,8 +100,8 @@ export default function Hoy() {
             accessibilityRole="button"
             accessibilityLabel={
               unread > 0
-                ? `Avisos de tus pacientes, ${unread} nuevos`
-                : "Avisos de tus pacientes"
+                ? `Avisos de tus clientes, ${unread} nuevos`
+                : "Avisos de tus clientes"
             }
             hitSlop={8}
           >
@@ -222,7 +222,7 @@ export default function Hoy() {
                 }
               />
               <Button
-                label="Agrega un paciente"
+                label="Agrega un cliente"
                 kind="secondary"
                 onPress={() => router.push("/paciente/nuevo")}
               />

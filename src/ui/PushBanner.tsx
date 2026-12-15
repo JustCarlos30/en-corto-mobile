@@ -26,24 +26,27 @@ export function PushBanner() {
       style={[s.wrap, { top: insets.top + 8 }]}
       accessibilityLiveRegion="polite"
     >
-      <Pressable
-        onPress={() => push.openBanner()}
-        accessibilityRole="button"
-        accessibilityLabel={`${banner.title}. ${banner.body}`}
-        accessibilityHint={banner.action}
-        style={[s.card, paid && s.paid]}
-      >
-        <View style={s.text}>
-          <Text style={[s.title, paid && s.titlePaid]} numberOfLines={1}>
-            {banner.title}
-          </Text>
-          {banner.body ? (
-            <Text style={s.body} numberOfLines={2}>
-              {banner.body}
+      {/* Abrir y cerrar son hermanos: un botón dentro de otro no es válido. */}
+      <View style={[s.card, paid && s.paid]}>
+        <Pressable
+          onPress={() => push.openBanner()}
+          accessibilityRole="button"
+          accessibilityLabel={`${banner.title}. ${banner.body}`}
+          accessibilityHint={banner.action}
+          style={s.open}
+        >
+          <View style={s.text}>
+            <Text style={[s.title, paid && s.titlePaid]} numberOfLines={1}>
+              {banner.title}
             </Text>
-          ) : null}
-        </View>
-        <Text style={s.action}>{banner.action}</Text>
+            {banner.body ? (
+              <Text style={s.body} numberOfLines={2}>
+                {banner.body}
+              </Text>
+            ) : null}
+          </View>
+          <Text style={s.action}>{banner.action}</Text>
+        </Pressable>
         <Pressable
           onPress={() => push.dismiss()}
           accessibilityRole="button"
@@ -52,7 +55,7 @@ export function PushBanner() {
         >
           <Text style={s.close}>×</Text>
         </Pressable>
-      </Pressable>
+      </View>
     </View>
   );
 }
@@ -71,6 +74,7 @@ const s = themed(() =>
       paddingVertical: 12,
       paddingHorizontal: 14,
     },
+    open: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
     paid: { borderColor: colors.accent },
     text: { flex: 1, gap: 2 },
     title: { color: colors.ink, fontSize: 15, fontWeight: "700" },

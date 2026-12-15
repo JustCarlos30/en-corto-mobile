@@ -107,7 +107,7 @@ describe("lo que ha hecho el equipo", () => {
     );
     expect(e?.tasks.map((t) => t.status)).toEqual(["done", "failed", "off"]);
     expect(e?.tasks[0]?.label).toBe("Mandado, esperando al banco");
-    expect(e?.tasks[1]?.result).toBe("⚠️ Ana no");
+    expect(e?.tasks[1]?.result).toBe("Ana no");
     const [exp] = teamHistory(
       [
         plan("v", {

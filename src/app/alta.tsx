@@ -1,5 +1,7 @@
-// Alta (sesión con alcance `signup`): un paso por pantalla. Nombre, consultorio,
-// precio, CLABE y titular; luego «Revisa y activa». Por dentro es el flujo de
+// Alta (sesión con alcance `signup`): un paso por pantalla. Nombre, tipo de
+// negocio, nombre del negocio, precio, CLABE y titular; luego «Revisa y
+// activa». Cada pregunta llega como mensaje de En Corto (con sus tres puntos),
+// dice por qué se pide y avisa al momento si algo no cuadra. Por dentro es el flujo de
 // siempre: PUT /signup/draft → POST /signup/confirm, que activa la cuenta y
 // registra la CLABE en pey. La lógica y el copy viven en lib/signup-steps.ts.
 // El avance se guarda en el teléfono después de cada paso, todo menos la CLABE
@@ -21,6 +23,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api } from "../api/client";
 import { ApiError, call, errorMessage } from "../api/errors";
+import { BUSINESS_OPTIONS } from "../lib/business";
 import { pesosInput } from "../lib/format";
 import { validateProfileForm } from "../lib/profile";
 import {
@@ -32,6 +35,8 @@ import {
   firstMissing,
   HOLDER_OTHER_LABEL,
   holderSelfLabel,
+  type LiveHint,
+  liveHint,
   NAV_COPY,
   nextScreen,
   PROGRESS_KEY,
@@ -43,22 +48,107 @@ import {
   reviewRows,
   type Screen,
   type SignupForm,
-  STEP_COPY,
   type StepId,
+  stepCopy,
   stepCount,
   stepError,
   toProfileForm,
   toSaved,
 } from "../lib/signup-steps";
 import { useAuth } from "../state/auth";
+import { setBusinessKind } from "../state/business";
 import { localStore } from "../state/local";
 import { onboarding } from "../state/onboarding";
 import { colors, radius, themed } from "../theme/tokens";
 import { Icon } from "../ui/Icon";
 import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
+import { LiveAgent } from "../ui/LiveAgent";
+import { NATIVE_DRIVER, useReducedMotion } from "../ui/motion";
 import { DemoBanner } from "../ui/rows";
 import { Text } from "../ui/Text";
+import { TypingDots } from "../ui/TypingBubble";
+
+/**
+ * La pregunta llega como mensaje: primero tres puntos y luego el texto; el
+ * cuadro para contestar sube después. Con «reducir movimiento», todo de una.
+ */
+function useAsk(key: string) {
+  const reduce = useReducedMotion();
+  const [typing, setTyping] = useState(false);
+  const card = useRef(new Animated.Value(1)).current;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: corre al cambiar de paso.
+  useEffect(() => {
+    if (reduce) {
+      setTyping(false);
+      card.setValue(1);
+      return;
+    }
+    setTyping(true);
+    card.setValue(0);
+    const t = setTimeout(() => {
+      setTyping(false);
+      Animated.timing(card, {
+        toValue: 1,
+        duration: 320,
+        delay: 120,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: NATIVE_DRIVER,
+      }).start();
+    }, 520);
+    return () => clearTimeout(t);
+  }, [key, reduce]);
+  return {
+    typing,
+    card: {
+      opacity: card,
+      transform: [
+        {
+          translateY: card.interpolate({
+            inputRange: [0, 1],
+            outputRange: [18, 0],
+          }),
+        },
+      ],
+    },
+  };
+}
+
+/** La barra de avance se llena con suavidad. */
+function useProgress(value: number) {
+  const reduce = useReducedMotion();
+  const v = useRef(new Animated.Value(value)).current;
+  useEffect(() => {
+    if (reduce) {
+      v.setValue(value);
+      return;
+    }
+    Animated.timing(v, {
+      toValue: value,
+      duration: 420,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [value, reduce, v]);
+  return v.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
+}
+
+function HintLine({ hint }: { hint: LiveHint | null }) {
+  if (!hint) return null;
+  return (
+    <Text
+      style={[
+        s.hint,
+        hint.tone === "ok" && s.hintOk,
+        hint.tone === "bad" && s.hintBad,
+      ]}
+      accessibilityLiveRegion="polite"
+    >
+      {hint.tone === "ok" ? "✓ " : ""}
+      {hint.text}
+    </Text>
+  );
+}
 
 /** Entrada lenta al cambiar de paso; nada si pidió menos movimiento. */
 function useStepTransition(key: string) {
@@ -198,6 +288,10 @@ export default function Alta() {
   const [error, setError] = useState<string | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
   const motion = useStepTransition(screen);
+  const ask = useAsk(screen);
+  const bar = useProgress(progress(screen));
+  const copy = screen === "review" ? null : stepCopy(screen, form.kind);
+  const hint = screen === "review" || fieldErr ? null : liveHint(screen, form);
 
   async function load() {
     setLoading(true);
@@ -218,6 +312,7 @@ export default function Alta() {
             clinic: r.draft.clinic,
             price: pesosInput(r.draft.priceMinor),
             holder: r.draft.holder,
+            specialty: r.draft.specialty,
           }
         : null;
       const f = resumeForm(draft, saved);
@@ -280,6 +375,7 @@ export default function Alta() {
     setBusy(true);
     setError(null);
     try {
+      if (form.kind) setBusinessKind(form.kind);
       const { clabe, ...rest } = v.values;
       await call(
         api.PUT("/signup/draft", { body: { ...rest, clabe: clabe as string } }),
@@ -332,7 +428,7 @@ export default function Alta() {
         accessibilityLabel={NAV_COPY.progress}
         accessibilityValue={{ min: 0, max: 100, now: progress(screen) * 100 }}
       >
-        <View style={[s.fill, { width: `${progress(screen) * 100}%` }]} />
+        <Animated.View style={[s.fill, { width: bar }]} />
       </View>
 
       <KeyboardScreen style={ui.grow}>
@@ -347,168 +443,224 @@ export default function Alta() {
           ) : (
             <Animated.View style={[s.stage, motion]}>
               {step ? <Text style={s.count}>{stepCount(step)}</Text> : null}
-              <Text style={s.h1} accessibilityRole="header">
-                {step ? STEP_COPY[step].title : REVIEW_COPY.title}
-              </Text>
-
-              {step === "name" ? (
-                <StepText
-                  key="name"
-                  form={form}
-                  field="name"
-                  support={STEP_COPY.name.support}
-                  error={fieldErr}
-                  onChange={(name) => update({ name })}
-                  onSubmit={() => submit("name")}
-                  inputProps={{
-                    autoComplete: "name",
-                    autoCapitalize: "words",
-                    maxLength: 60,
-                  }}
+              <View style={s.ask}>
+                <LiveAgent
+                  id="en-corto"
+                  size={34}
+                  motion={ask.typing ? "working" : "idle"}
+                  hop={screen === "review" ? 1 : 0}
                 />
-              ) : null}
-
-              {step === "clinic" ? (
-                <StepText
-                  key="clinic"
-                  form={form}
-                  field="clinic"
-                  error={fieldErr}
-                  onChange={(clinic) => update({ clinic })}
-                  onSubmit={() => submit("clinic")}
-                  inputProps={{ autoCapitalize: "words", maxLength: 60 }}
-                />
-              ) : null}
-
-              {step === "price" ? (
-                <StepText
-                  key="price"
-                  form={form}
-                  field="price"
-                  support={STEP_COPY.price.support}
-                  error={fieldErr}
-                  onChange={(price) =>
-                    update({ price: price.replace(/[^\d.,]/g, "") })
-                  }
-                  onSubmit={() => submit("price")}
-                  prefix="$"
-                  suffix="MXN"
-                  inputProps={{ keyboardType: "decimal-pad", maxLength: 9 }}
-                />
-              ) : null}
-
-              {step === "clabe" ? (
-                <View style={s.field}>
-                  <Text style={s.support}>{clabeSupport(savedClabe)}</Text>
-                  <BigInput
-                    key="clabe"
-                    value={form.clabe}
-                    onChangeText={(t) => update({ clabe: clabeDigits(t) })}
-                    onSubmitEditing={() => submit("clabe")}
-                    placeholder={STEP_COPY.clabe.placeholder}
-                    keyboardType="number-pad"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    maxLength={18}
-                    returnKeyType="next"
-                    accessibilityLabel={STEP_COPY.clabe.title}
-                    accessibilityHint={fieldErr ?? clabeCounter(form.clabe)}
-                    error={!!fieldErr}
-                    style={s.mono}
-                  />
-                  <View style={s.under}>
-                    {fieldErr ? (
-                      <FieldError text={fieldErr} />
-                    ) : (
-                      <View style={ui.grow} />
-                    )}
-                    <Text style={s.counter}>{clabeCounter(form.clabe)}</Text>
+                {ask.typing ? (
+                  <View style={s.askDots}>
+                    <TypingDots />
                   </View>
-                  <Button
-                    label={NAV_COPY.next}
-                    onPress={() => submit("clabe")}
+                ) : (
+                  <View style={ui.grow}>
+                    <Text style={s.h1} accessibilityRole="header">
+                      {copy ? copy.title : REVIEW_COPY.title}
+                    </Text>
+                    {copy && step !== "clabe" ? (
+                      <Text style={s.why}>{copy.why}</Text>
+                    ) : null}
+                  </View>
+                )}
+              </View>
+              <Animated.View style={[s.answer, ask.card]}>
+                {step === "name" ? (
+                  <StepText
+                    key="name"
+                    form={form}
+                    field="name"
+                    placeholder={stepCopy("name", form.kind).placeholder}
+                    title={stepCopy("name", form.kind).title}
+                    hint={hint}
+                    error={fieldErr}
+                    onChange={(name) => update({ name })}
+                    onSubmit={() => submit("name")}
+                    inputProps={{
+                      autoComplete: "name",
+                      autoCapitalize: "words",
+                      maxLength: 60,
+                    }}
                   />
-                </View>
-              ) : null}
+                ) : null}
 
-              {step === "holder" ? (
-                <View style={s.field}>
-                  <Option
-                    label={holderSelfLabel(form.name)}
-                    selected={!form.holderOther && fromReview}
-                    onPress={() =>
-                      submit("holder", {
-                        ...form,
-                        holderOther: false,
-                        holder: "",
-                      })
-                    }
-                  />
-                  <Option
-                    label={HOLDER_OTHER_LABEL}
-                    selected={form.holderOther}
-                    onPress={() => update({ holderOther: true })}
-                  />
-                  {form.holderOther ? (
-                    <>
-                      <BigInput
-                        key="holder"
-                        value={form.holder}
-                        onChangeText={(holder) => update({ holder })}
-                        onSubmitEditing={() => submit("holder")}
-                        placeholder={STEP_COPY.holder.placeholder}
-                        accessibilityLabel={STEP_COPY.holder.placeholder}
-                        accessibilityHint={fieldErr ?? undefined}
-                        autoCapitalize="words"
-                        maxLength={80}
-                        returnKeyType="next"
-                        error={!!fieldErr}
-                        style={s.inputSmall}
+                {step === "kind" ? (
+                  <View style={s.field}>
+                    {BUSINESS_OPTIONS.map((o) => (
+                      <Option
+                        key={o.kind}
+                        label={o.label}
+                        detail={o.examples}
+                        selected={form.kind === o.kind}
+                        onPress={() =>
+                          submit("kind", { ...form, kind: o.kind })
+                        }
                       />
-                      {fieldErr ? <FieldError text={fieldErr} /> : null}
-                      <Button
-                        label={NAV_COPY.next}
-                        onPress={() => submit("holder")}
-                      />
-                    </>
-                  ) : null}
-                </View>
-              ) : null}
-
-              {screen === "review" ? (
-                <View style={s.field}>
-                  <View style={s.rows}>
-                    {reviewRows(form, savedClabe).map((r, i) => (
-                      <View
-                        key={r.step}
-                        style={[s.reviewRow, i > 0 && s.reviewSep]}
-                      >
-                        <View style={ui.grow}>
-                          <Text style={s.rowLabel}>{r.label}</Text>
-                          <Text style={s.rowValue}>{r.value}</Text>
-                        </View>
-                        <Button
-                          label={REVIEW_COPY.change}
-                          kind="ghost"
-                          compact
-                          a11yLabel={changeLabel(r.label)}
-                          onPress={() => change(r.step)}
-                          disabled={busy}
-                        />
-                      </View>
                     ))}
+                    {fieldErr ? <FieldError text={fieldErr} /> : null}
                   </View>
-                  {error ? (
-                    <ErrorBox message={error} onRetry={activate} />
-                  ) : null}
-                  <Button
-                    label={REVIEW_COPY.submit}
-                    onPress={activate}
-                    busy={busy}
+                ) : null}
+
+                {step === "clinic" ? (
+                  <StepText
+                    key="clinic"
+                    form={form}
+                    field="clinic"
+                    placeholder={stepCopy("clinic", form.kind).placeholder}
+                    title={stepCopy("clinic", form.kind).title}
+                    hint={hint}
+                    error={fieldErr}
+                    onChange={(clinic) => update({ clinic })}
+                    onSubmit={() => submit("clinic")}
+                    inputProps={{ autoCapitalize: "words", maxLength: 60 }}
                   />
-                  <Text style={s.fine}>{REVIEW_COPY.note}</Text>
-                </View>
-              ) : null}
+                ) : null}
+
+                {step === "price" ? (
+                  <StepText
+                    key="price"
+                    form={form}
+                    field="price"
+                    placeholder=""
+                    title={stepCopy("price", form.kind).title}
+                    hint={hint}
+                    error={fieldErr}
+                    onChange={(price) =>
+                      update({ price: price.replace(/[^\d.,]/g, "") })
+                    }
+                    onSubmit={() => submit("price")}
+                    prefix="$"
+                    suffix="MXN"
+                    inputProps={{ keyboardType: "decimal-pad", maxLength: 9 }}
+                  />
+                ) : null}
+
+                {step === "clabe" ? (
+                  <View style={s.field}>
+                    <Text style={s.support}>{clabeSupport(savedClabe)}</Text>
+                    <BigInput
+                      key="clabe"
+                      value={form.clabe}
+                      onChangeText={(t) => update({ clabe: clabeDigits(t) })}
+                      onSubmitEditing={() => submit("clabe")}
+                      placeholder={stepCopy("clabe", form.kind).placeholder}
+                      keyboardType="number-pad"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={18}
+                      returnKeyType="next"
+                      accessibilityLabel={stepCopy("clabe", form.kind).title}
+                      accessibilityHint={fieldErr ?? clabeCounter(form.clabe)}
+                      error={!!fieldErr}
+                      style={s.mono}
+                    />
+                    <View style={s.under}>
+                      {fieldErr ? (
+                        <FieldError text={fieldErr} />
+                      ) : hint ? (
+                        <View style={ui.grow}>
+                          <HintLine hint={hint} />
+                        </View>
+                      ) : (
+                        <View style={ui.grow} />
+                      )}
+                      <Text style={s.counter}>{clabeCounter(form.clabe)}</Text>
+                    </View>
+                    <Button
+                      label={NAV_COPY.next}
+                      onPress={() => submit("clabe")}
+                    />
+                  </View>
+                ) : null}
+
+                {step === "holder" ? (
+                  <View style={s.field}>
+                    <Option
+                      label={holderSelfLabel(form.name)}
+                      selected={!form.holderOther && fromReview}
+                      onPress={() =>
+                        submit("holder", {
+                          ...form,
+                          holderOther: false,
+                          holder: "",
+                        })
+                      }
+                    />
+                    <Option
+                      label={HOLDER_OTHER_LABEL}
+                      selected={form.holderOther}
+                      onPress={() => update({ holderOther: true })}
+                    />
+                    {form.holderOther ? (
+                      <>
+                        <BigInput
+                          key="holder"
+                          value={form.holder}
+                          onChangeText={(holder) => update({ holder })}
+                          onSubmitEditing={() => submit("holder")}
+                          placeholder={
+                            stepCopy("holder", form.kind).placeholder
+                          }
+                          accessibilityLabel={
+                            stepCopy("holder", form.kind).placeholder
+                          }
+                          accessibilityHint={fieldErr ?? undefined}
+                          autoCapitalize="words"
+                          maxLength={80}
+                          returnKeyType="next"
+                          error={!!fieldErr}
+                          style={s.inputSmall}
+                        />
+                        {fieldErr ? (
+                          <FieldError text={fieldErr} />
+                        ) : (
+                          <HintLine hint={hint} />
+                        )}
+                        <Button
+                          label={NAV_COPY.next}
+                          onPress={() => submit("holder")}
+                        />
+                      </>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {screen === "review" ? (
+                  <View style={s.field}>
+                    <View style={s.rows}>
+                      {reviewRows(form, savedClabe).map((r, i) => (
+                        <View
+                          key={r.step}
+                          style={[s.reviewRow, i > 0 && s.reviewSep]}
+                        >
+                          <View style={ui.grow}>
+                            <Text style={s.rowLabel}>{r.label}</Text>
+                            <Text style={s.rowValue}>{r.value}</Text>
+                          </View>
+                          <Button
+                            label={REVIEW_COPY.change}
+                            kind="ghost"
+                            compact
+                            a11yLabel={changeLabel(r.label)}
+                            onPress={() => change(r.step)}
+                            disabled={busy}
+                          />
+                        </View>
+                      ))}
+                    </View>
+                    {error ? (
+                      <ErrorBox message={error} onRetry={activate} />
+                    ) : null}
+                    <Button
+                      label={REVIEW_COPY.submit}
+                      onPress={activate}
+                      busy={busy}
+                    />
+                    <Text style={s.fine}>{REVIEW_COPY.note}</Text>
+                  </View>
+                ) : null}
+              </Animated.View>
             </Animated.View>
           )}
         </ScrollView>
@@ -542,7 +694,9 @@ function FieldError({ text }: { text: string }) {
 function StepText({
   form,
   field,
-  support,
+  title,
+  placeholder,
+  hint,
   error,
   onChange,
   onSubmit,
@@ -552,7 +706,9 @@ function StepText({
 }: {
   form: SignupForm;
   field: "name" | "clinic" | "price";
-  support?: string;
+  title: string;
+  placeholder: string;
+  hint: LiveHint | null;
   error: string | null;
   onChange: (v: string) => void;
   onSubmit: () => void;
@@ -562,21 +718,20 @@ function StepText({
 }) {
   return (
     <View style={s.field}>
-      {support ? <Text style={s.support}>{support}</Text> : null}
       <BigInput
         value={form[field]}
         onChangeText={onChange}
         onSubmitEditing={onSubmit}
-        placeholder={STEP_COPY[field].placeholder}
-        accessibilityLabel={STEP_COPY[field].title}
-        accessibilityHint={error ?? undefined}
+        placeholder={placeholder}
+        accessibilityLabel={title}
+        accessibilityHint={error ?? hint?.text}
         returnKeyType="next"
         prefix={prefix}
         suffix={suffix}
-        error={!!error}
+        error={!!error || hint?.tone === "bad"}
         {...inputProps}
       />
-      {error ? <FieldError text={error} /> : null}
+      {error ? <FieldError text={error} /> : <HintLine hint={hint} />}
       <Button label={NAV_COPY.next} onPress={onSubmit} />
     </View>
   );
@@ -584,10 +739,12 @@ function StepText({
 
 function Option({
   label,
+  detail,
   selected,
   onPress,
 }: {
   label: string;
+  detail?: string;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -596,7 +753,7 @@ function Option({
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
-      accessibilityLabel={label}
+      accessibilityLabel={detail ? `${label}. ${detail}` : label}
       style={({ pressed }) => [
         s.option,
         selected && s.optionOn,
@@ -606,7 +763,10 @@ function Option({
       <View style={[s.radio, selected && s.radioOn]}>
         {selected ? <View style={s.radioDot} /> : null}
       </View>
-      <Text style={s.optionText}>{label}</Text>
+      <View style={ui.grow}>
+        <Text style={s.optionText}>{label}</Text>
+        {detail ? <Text style={s.optionDetail}>{detail}</Text> : null}
+      </View>
     </Pressable>
   );
 }
@@ -656,13 +816,29 @@ const s = themed(() =>
     },
     h1: {
       color: colors.ink,
-      fontSize: 32,
-      lineHeight: 38,
+      fontSize: 28,
+      lineHeight: 34,
       fontWeight: "700",
       letterSpacing: -0.6,
       marginBottom: 4,
     },
     support: { color: colors.ink2, fontSize: 16, lineHeight: 23 },
+    ask: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+    askDots: {
+      marginTop: 6,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+      borderRadius: radius.bubble,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+    },
+    why: { color: colors.ink2, fontSize: 15, lineHeight: 21 },
+    answer: { gap: 12 },
+    hint: { color: colors.ink2, fontSize: 15, lineHeight: 21, marginTop: -4 },
+    hintOk: { color: colors.accentText, fontWeight: "600" },
+    hintBad: { color: colors.danger },
+    optionDetail: { color: colors.ink3, fontSize: 14, lineHeight: 19 },
     field: { gap: 14, marginTop: 8 },
     inputBox: {
       flexDirection: "row",

@@ -5,6 +5,7 @@ import {
   formatCountdown,
   isActionable,
   isWarning,
+  messageText,
   pendingSummary,
   plainText,
   planEndedTitle,
@@ -118,7 +119,7 @@ describe("varios planes pendientes", () => {
 
   it("marca el pedido del paciente aparte", () => {
     expect(planOrigin(early)).toEqual({
-      label: "Pedido de tu paciente",
+      label: "Pedido de tu cliente",
       patientRequest: true,
     });
     expect(planOrigin(mine).patientRequest).toBe(false);
@@ -210,6 +211,26 @@ describe("etapas visibles", () => {
     ).toMatch(/Venció/);
     expect(planEndedTitle({ status: "done", expiresAt: "" }, now)).toMatch(
       /Listo/,
+    );
+  });
+});
+
+describe("textos del equipo sin formato de WhatsApp", () => {
+  it("quita emojis y asteriscos de un paso", () => {
+    expect(plainText("👤 Alta de *Claudia* · 34 8265 7890")).toBe(
+      "Alta de Claudia · 34 8265 7890",
+    );
+    expect(plainText("✅ Claudia guardado (···7890), con permiso.")).toBe(
+      "Claudia guardado (···7890), con permiso.",
+    );
+  });
+
+  it("de un mensaje con propuesta solo deja lo que dijo", () => {
+    const text =
+      "Te preparo el alta de *Claudia*.\n\n1️⃣ 👤 Alta de *Claudia* · 34 8265 7890\nℹ️ Al confirmar, declaras que acepta mensajes y cobros.\n\n👉 ¿Lo hago? Responde *Sí* o *No* · vence en 10 min";
+    expect(messageText(text, true)).toBe("Te preparo el alta de Claudia.");
+    expect(messageText("¡Ya cayó! 💸 Ana pagó *$550*", false)).toBe(
+      "¡Ya cayó! Ana pagó $550",
     );
   });
 });

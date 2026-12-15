@@ -54,8 +54,8 @@ export const PUSH_PREFS: readonly {
   {
     key: "patientAlert",
     type: "patient.alert",
-    label: "Avisos de tus pacientes",
-    help: "Cuando un paciente paga, te escribe o pide cambiar su cita.",
+    label: "Avisos de tus clientes",
+    help: "Cuando un cliente paga, te escribe o pide cambiar su cita.",
   },
 ];
 

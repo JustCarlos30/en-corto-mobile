@@ -71,7 +71,7 @@ export interface PlanOrigin {
 export function planOrigin(plan: Plan): PlanOrigin {
   switch (plan.source) {
     case "patient":
-      return { label: "Pedido de tu paciente", patientRequest: true };
+      return { label: "Pedido de tu cliente", patientRequest: true };
     case "app":
       return { label: "Lo armaste en la app", patientRequest: false };
     default:
@@ -126,7 +126,32 @@ export const PLAN_STALE_MESSAGE =
  * en la app se vería con asteriscos. Se quitan solo esos pares, el resto va igual.
  */
 export function plainText(text: string): string {
-  return text.replace(/\*([^*\n]+)\*/g, "$1");
+  return text
+    .replace(/\*([^*\n]+)\*/g, "$1")
+    .replace(EMOJI, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/^[ \t]+/gm, "")
+    .trim();
+}
+
+// El servidor redacta para WhatsApp (emojis y números en tecla). En la app el
+// estado lo dicen las marcas y los agentes, así que los emojis se quitan.
+const EMOJI =
+  /[0-9#*]\uFE0F?\u20E3|[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u2139]|\uFE0F|\u200D/gu;
+
+/** ¿La línea es parte de la lista para WhatsApp («1️⃣ …», «ℹ️ …», «👉 ¿Lo hago?»)? */
+const LIST_LINE = /^\s*(?:[0-9#*]\uFE0F?\u20E3|\u2139|\u{1F449})/u;
+
+/**
+ * El texto de un mensaje del equipo. Si trae una propuesta, los pasos y el
+ * «¿Lo hago? Responde Sí o No» ya van abajo como tarjeta: aquí solo queda lo
+ * que dijo.
+ */
+export function messageText(text: string, hasPlan: boolean): string {
+  const lines = hasPlan
+    ? text.split("\n").filter((l) => !LIST_LINE.test(l))
+    : text.split("\n");
+  return plainText(lines.join("\n")).replace(/\n{3,}/g, "\n\n");
 }
 
 /** Un resultado de paso que trae aviso (`done` con «⚠️ …» o `failed`). */

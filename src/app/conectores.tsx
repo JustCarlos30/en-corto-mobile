@@ -14,7 +14,7 @@ const SOON: { icon: IconName; label: string; help: string }[] = [
   {
     icon: "gmail",
     label: "Gmail",
-    help: "Para que tu equipo lea correos de tus pacientes. Todavía no existe.",
+    help: "Para que tu equipo lea correos de tus clientes. Todavía no existe.",
   },
   {
     icon: "drive",
@@ -65,13 +65,13 @@ export default function Conectores() {
         <CalendarCard />
       </Section>
 
-      <Section title="Tus pacientes">
+      <Section title="Tus clientes">
         <Card style={ui.gapS}>
           <View style={s.row}>
             <Head
               icon="whatsapp"
               title="WhatsApp"
-              sub="Tus pacientes no instalan nada."
+              sub="Tus clientes no instalan nada."
             />
           </View>
           <Text style={ui.ink2}>

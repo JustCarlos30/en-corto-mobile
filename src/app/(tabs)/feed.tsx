@@ -47,7 +47,7 @@ export default function Feed() {
 
   const header = (
     <View style={ui.gapM}>
-      <Title sub="Lo que va cayendo: pagos, cobros y lo que hacen tus pacientes.">
+      <Title sub="Lo que va cayendo: pagos, cobros y lo que hacen tus clientes.">
         Feed
       </Title>
       <Segmented
@@ -78,7 +78,7 @@ export default function Feed() {
               title={
                 filter === "todo" ? "Todavía no cae nada." : "Nada por aquí."
               }
-              text="Cuando el banco confirme un pago, mandes un cobro o un paciente te escriba, aparece aquí."
+              text="Cuando el banco confirme un pago, mandes un cobro o un cliente te escriba, aparece aquí."
             />
           )
         }

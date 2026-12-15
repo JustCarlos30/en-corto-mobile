@@ -11,6 +11,7 @@ import { api } from "../api/client";
 import { call } from "../api/errors";
 import type { Patient } from "../api/types";
 import { usePaged } from "../hooks/useApi";
+import { useVocab } from "../state/business";
 import { colors, themed } from "../theme/tokens";
 import {
   Button,
@@ -43,6 +44,7 @@ function PatientRow({ p }: { p: Patient }) {
 }
 
 export default function Pacientes() {
+  const v = useVocab();
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
 
@@ -65,7 +67,7 @@ export default function Pacientes() {
   const header = (
     <View>
       <View style={s.head}>
-        <Title>Pacientes</Title>
+        <Title>{v.Clients}</Title>
         <Button
           label="Agregar"
           compact
@@ -78,7 +80,7 @@ export default function Pacientes() {
         placeholder="Buscar por nombre o teléfono"
         placeholderTextColor={colors.ink3}
         style={s.search}
-        accessibilityLabel="Buscar pacientes por nombre o teléfono"
+        accessibilityLabel={`Buscar ${v.clients} por nombre o teléfono`}
         returnKeyType="search"
         autoCorrect={false}
         maxLength={80}
@@ -106,11 +108,11 @@ export default function Pacientes() {
             />
           ) : (
             <Empty
-              title="Agrega tu primer paciente."
+              title={`Agrega tu primer ${v.client}.`}
               text="Con su nombre y su WhatsApp ya le puedes mandar un cobro."
             >
               <Button
-                label="Agregar paciente"
+                label={`Agregar ${v.client}`}
                 onPress={() => router.push("/paciente/nuevo")}
               />
             </Empty>

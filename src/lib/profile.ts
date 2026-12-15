@@ -47,7 +47,7 @@ export function validateProfileForm(
   if (name.length < 2 || name.length > 60)
     errors.name = "Escribe tu nombre (2 a 60 letras).";
   if (clinic.length < 2 || clinic.length > 60)
-    errors.clinic = "Escribe el nombre del consultorio.";
+    errors.clinic = "Escribe el nombre de tu negocio (2 a 60 letras).";
   if (specialty.length > 40) errors.specialty = "Máximo 40 letras.";
   const price = parsePesos(f.price);
   if (price === null || price < 100 || price > 10_000_000) {

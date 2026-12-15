@@ -266,7 +266,7 @@ function PendingPlan({
 
       <Text style={s.planLead}>
         {origin.patientRequest
-          ? "Tu paciente pidió este cambio. Si lo apruebas, la cita se mueve; si no, sigue igual."
+          ? "Tu cliente pidió este cambio. Si lo apruebas, la cita se mueve; si no, sigue igual."
           : "Nada se hace hasta que lo apruebes."}
       </Text>
 
@@ -516,6 +516,6 @@ const s = themed(() =>
     },
     missingTitle: { color: colors.ink, fontWeight: "600", fontSize: 15 },
     actions: { gap: 10, marginTop: 12 },
-    done: { gap: 4, marginBottom: 12, borderColor: colors.accent },
+    done: { gap: 4, marginBottom: 12 },
   }),
 );

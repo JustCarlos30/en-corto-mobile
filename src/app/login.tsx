@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { API_MOCK } from "../api/config";
@@ -8,8 +8,10 @@ import {
   type GoogleLoginOutcome,
   parseLoginParams,
 } from "../lib/google-login";
+import { INTRO_KEY, shouldShowIntro } from "../lib/intro";
 import { LOGIN_COPY } from "../lib/welcome-copy";
 import { useAuth } from "../state/auth";
+import { localStore } from "../state/local";
 import { colors } from "../theme/tokens";
 import { AgentAvatar } from "../ui/AgentAvatar";
 import { ErrorBox, ui } from "../ui/kit";
@@ -28,7 +30,11 @@ function GoogleMark() {
 export default function Login() {
   const { signInWithGoogle, handleLoginReturn, endedBy } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ code?: string; error?: string }>();
+  const params = useLocalSearchParams<{
+    code?: string;
+    error?: string;
+    entrar?: string;
+  }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,6 +61,27 @@ export default function Login() {
     setError(null);
     run(signInWithGoogle(demo));
   };
+
+  // La primera vez se presenta En Corto antes del botón de Google (salvo que
+  // venga de regreso de Google con `code` o `error`).
+  const returning = !!(code || errorParam);
+  useEffect(() => {
+    if (returning) return;
+    void localStore.get(INTRO_KEY).then((seen) => {
+      if (shouldShowIntro(seen)) router.replace("/intro");
+    });
+  }, [returning, router]);
+
+  // «Entrar con Google» al final de la presentación: lo mismo que el botón.
+  const auto = useRef(false);
+  const { entrar } = params;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al llegar de la presentación.
+  useEffect(() => {
+    if (entrar !== "1" || auto.current) return;
+    auto.current = true;
+    router.setParams({ entrar: undefined });
+    start();
+  }, [entrar]);
 
   return (
     <SafeAreaView style={ui.page}>
@@ -98,6 +125,14 @@ export default function Login() {
           <Text style={s.ctaText}>{busy ? "Entrando…" : LOGIN_COPY.cta}</Text>
         </Pressable>
         <Text style={s.hint}>{LOGIN_COPY.hint}</Text>
+        <Pressable
+          onPress={() => router.push("/intro")}
+          accessibilityRole="link"
+          accessibilityLabel="¿Qué es En Corto? Ver la presentación"
+          style={({ pressed }) => [s.what, pressed && s.ctaPressed]}
+        >
+          <Text style={s.whatText}>¿Qué es En Corto?</Text>
+        </Pressable>
 
         {API_MOCK ? (
           <View style={s.demo}>
@@ -209,6 +244,18 @@ const s = StyleSheet.create({
     lineHeight: 20,
     marginTop: 14,
     textAlign: "center",
+  },
+  what: {
+    minHeight: 44,
+    justifyContent: "center",
+    alignSelf: "center",
+    marginTop: 6,
+  },
+  whatText: {
+    color: colors.accentText,
+    fontSize: 15,
+    fontWeight: "600",
+    textDecorationLine: "underline",
   },
   demo: {
     marginTop: "auto",

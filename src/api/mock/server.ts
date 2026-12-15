@@ -1632,6 +1632,15 @@ export function createMockServer(opts: MockOptions) {
     db.chat.unshift(msg);
     if (clientId) chatClientIds.set(clientId, msg);
     const text = msg.text;
+    // Demo: un mensaje con «#falla» queda como «failed» (el worker no pudo con
+    // él) y no trae respuesta; así se ve «Reintentar» en el modo demo.
+    if (/#falla/i.test(text)) {
+      later(1200, () => {
+        msg.status = "failed";
+        publish("chat.message", { messageId: msg.id, role: "operadora" });
+      });
+      return ok({ ...msg }, 202);
+    }
     later(1200, () => {
       msg.status = "done";
       const r = assistantReply(text);

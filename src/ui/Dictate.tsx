@@ -1,0 +1,185 @@
+// Botón de micrófono del chat: dictado con el reconocimiento de voz del
+// teléfono (es-MX). Lo que oye va apareciendo en el cuadro; ella lo revisa y lo
+// manda como texto normal. Si el teléfono no tiene reconocimiento (o en web
+// sin Web Speech), el botón no aparece.
+import {
+  ExpoSpeechRecognitionModule,
+  useSpeechRecognitionEvent,
+} from "expo-speech-recognition";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
+import { dictationProblem, withDictation } from "../lib/dictation";
+import { colors, themed } from "../theme/tokens";
+import { Icon } from "./Icon";
+import { NATIVE_DRIVER, useReducedMotion } from "./motion";
+import { Text } from "./Text";
+
+function available(): boolean {
+  try {
+    return ExpoSpeechRecognitionModule.isRecognitionAvailable();
+  } catch {
+    return false;
+  }
+}
+
+export function Dictate({
+  text,
+  onText,
+}: {
+  text: string;
+  onText: (t: string) => void;
+}) {
+  const [can] = useState(available);
+  const [listening, setListening] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const base = useRef("");
+  const reduce = useReducedMotion();
+  const pulse = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!listening || reduce) {
+      pulse.setValue(0);
+      return;
+    }
+    const a = Animated.loop(
+      Animated.timing(pulse, {
+        toValue: 1,
+        duration: 1200,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: NATIVE_DRIVER,
+      }),
+    );
+    a.start();
+    return () => a.stop();
+  }, [listening, reduce, pulse]);
+
+  useSpeechRecognitionEvent("start", () => setListening(true));
+  useSpeechRecognitionEvent("end", () => setListening(false));
+  useSpeechRecognitionEvent("result", (e) => {
+    const heard = e.results[0]?.transcript ?? "";
+    onText(withDictation(base.current, heard));
+  });
+  useSpeechRecognitionEvent("error", (e) => {
+    setListening(false);
+    setProblem(dictationProblem(e.error));
+  });
+
+  useEffect(() => {
+    if (!problem) return;
+    const t = setTimeout(() => setProblem(null), 6000);
+    return () => clearTimeout(t);
+  }, [problem]);
+
+  if (!can) return null;
+
+  async function toggle() {
+    setProblem(null);
+    if (listening) {
+      ExpoSpeechRecognitionModule.stop();
+      return;
+    }
+    try {
+      const p = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!p.granted) {
+        setProblem(dictationProblem("not-allowed"));
+        return;
+      }
+      base.current = text;
+      ExpoSpeechRecognitionModule.start({
+        lang: "es-MX",
+        interimResults: true,
+        continuous: false,
+        addsPunctuation: true,
+      });
+    } catch {
+      setProblem(dictationProblem("unknown"));
+    }
+  }
+
+  return (
+    <View>
+      {problem ? (
+        <View style={s.toast} accessibilityLiveRegion="polite">
+          <Text style={s.toastText}>{problem}</Text>
+        </View>
+      ) : null}
+      <Pressable
+        onPress={toggle}
+        accessibilityRole="button"
+        accessibilityLabel={listening ? "Dejar de dictar" : "Dictar mensaje"}
+        accessibilityHint="Lo que digas se escribe en el cuadro; tú lo revisas y lo mandas"
+        accessibilityState={{ selected: listening }}
+        style={({ pressed }) => [
+          s.btn,
+          listening && s.btnOn,
+          pressed && s.pressed,
+        ]}
+      >
+        {listening && !reduce ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              s.ring,
+              {
+                opacity: pulse.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.6, 0],
+                }),
+                transform: [
+                  {
+                    scale: pulse.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [1, 1.5],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          />
+        ) : null}
+        <Icon
+          name="microfono"
+          size={22}
+          color={listening ? colors.accentInk : colors.ink2}
+        />
+      </Pressable>
+    </View>
+  );
+}
+
+const s = themed(() =>
+  StyleSheet.create({
+    btn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    btnOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+    pressed: { opacity: 0.7 },
+    ring: {
+      position: "absolute",
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      borderWidth: 2,
+      borderColor: colors.accentText,
+    },
+    toast: {
+      position: "absolute",
+      right: 0,
+      bottom: 52,
+      width: 240,
+      padding: 10,
+      borderRadius: 12,
+      backgroundColor: colors.surface2,
+      borderWidth: 1,
+      borderColor: colors.line,
+    },
+    toastText: { color: colors.ink, fontSize: 13, lineHeight: 18 },
+  }),
+);

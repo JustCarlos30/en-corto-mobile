@@ -121,7 +121,7 @@ export function buildFeed({
         kind: "move-request",
         title: "Quiere cambiar su cita",
         text: plainText(
-          p.steps[0]?.summary ?? "Un paciente pidió otro horario.",
+          p.steps[0]?.summary ?? "Un cliente pidió otro horario.",
         ),
         tone: "wait",
         agent: "agenda",
@@ -178,7 +178,7 @@ export const FEED_FILTERS: { value: FeedFilter; label: string }[] = [
   { value: "todo", label: "Todo" },
   { value: "pagos", label: "Pagos" },
   { value: "cobros", label: "Cobros" },
-  { value: "pacientes", label: "Pacientes" },
+  { value: "pacientes", label: "Clientes" },
 ];
 
 export function filterFeed(

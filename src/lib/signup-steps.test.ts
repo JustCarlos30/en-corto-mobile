@@ -8,6 +8,7 @@ import {
   firstName,
   holderOf,
   holderSelfLabel,
+  liveHint,
   nextScreen,
   parseSaved,
   previousScreen,
@@ -16,8 +17,8 @@ import {
   reviewRows,
   type Screen,
   type SignupForm,
-  STEP_COPY,
   STEPS,
+  stepCopy,
   stepCount,
   stepError,
   toProfileForm,
@@ -27,6 +28,7 @@ import {
 const CLABE = "032180000118359719";
 const FULL: SignupForm = {
   name: "Mariana Lozano",
+  kind: "consultorio",
   clinic: "Nutrición Lozano",
   price: "550",
   clabe: CLABE,
@@ -35,8 +37,15 @@ const FULL: SignupForm = {
 };
 
 describe("alta en pasos", () => {
-  it("son cinco pasos en orden y luego la revisión", () => {
-    expect(STEPS).toEqual(["name", "clinic", "price", "clabe", "holder"]);
+  it("son seis pasos en orden y luego la revisión", () => {
+    expect(STEPS).toEqual([
+      "name",
+      "kind",
+      "clinic",
+      "price",
+      "clabe",
+      "holder",
+    ]);
     let s: Screen = "name";
     const seen: Screen[] = [];
     while (s !== "review") {
@@ -44,20 +53,42 @@ describe("alta en pasos", () => {
       s = nextScreen(s, false);
     }
     expect(seen).toEqual([...STEPS]);
-    expect(stepCount("name")).toBe("1 de 5");
-    expect(stepCount("holder")).toBe("5 de 5");
+    expect(stepCount("name")).toBe("1 de 6");
+    expect(stepCount("holder")).toBe("6 de 6");
     expect(progress("review")).toBe(1);
   });
 
-  it("solo el primer paso dice cuántos son", () => {
-    expect(STEP_COPY.name.support).toBe("Son 5 pasos. Ten a la mano tu CLABE.");
-    expect(STEP_COPY.clinic.support).toBeUndefined();
-    expect(STEP_COPY.holder.support).toBeUndefined();
+  it("cada pregunta dice por qué se pide, con las palabras del negocio", () => {
+    for (const st of STEPS)
+      expect(stepCopy(st, null).why.length).toBeGreaterThan(10);
+    expect(stepCopy("name", null).why).toContain("Son 6 pasos");
+    expect(stepCopy("clabe", null).why).toBe(
+      "Para que los cobros CoDi lleguen directo a tu cuenta.",
+    );
+    expect(stepCopy("clinic", "consultorio").title).toBe(
+      "¿Cómo se llama tu consultorio?",
+    );
+    expect(stepCopy("clinic", "estudio").title).toBe(
+      "¿Cómo se llama tu estudio?",
+    );
+    expect(stepCopy("clinic", null).title).toBe("¿Cómo se llama tu negocio?");
+    expect(stepCopy("price", "consultorio").title).toBe(
+      "¿Cuánto cobras por consulta?",
+    );
+    expect(stepCopy("price", "clases").title).toBe("¿Cuánto cobras por clase?");
+    expect(stepCopy("clinic", "clases").why).toContain("alumnos");
+  });
+
+  it("pide el tipo de negocio antes de seguir", () => {
+    expect(stepError("kind", { ...FULL, kind: null })).toMatch(/Elige/);
+    expect(stepError("kind", FULL)).toBeNull();
+    expect(firstMissing({ ...FULL, kind: null })).toBe("kind");
   });
 
   it("en el paso 1 no hay atrás", () => {
     expect(previousScreen("name", false)).toBeNull();
-    expect(previousScreen("clinic", false)).toBe("name");
+    expect(previousScreen("kind", false)).toBe("name");
+    expect(previousScreen("clinic", false)).toBe("kind");
     expect(previousScreen("review", false)).toBe("holder");
   });
 
@@ -82,13 +113,12 @@ describe("alta en pasos", () => {
     expect(stepError("clabe", { ...f, clabe: CLABE })).toBeNull();
   });
 
-  it("anticipo 0 y sin especialidad", () => {
+  it("el anticipo no se pide (va en 0) y el giro viaja en `specialty`", () => {
     const p = toProfileForm(FULL);
     expect(p.deposit).toBe("");
-    expect(p.specialty).toBe("");
-    expect(STEP_COPY.price.support).toBe(
-      "El anticipo lo agregas después en Ajustes.",
-    );
+    expect(p.specialty).toBe("Consultorio");
+    expect(toProfileForm({ ...FULL, kind: null }).specialty).toBe("");
+    expect(stepCopy("price", null).why).toContain("anticipo");
   });
 
   it("el titular es ella, salvo que diga que es de otra persona", () => {
@@ -100,7 +130,9 @@ describe("alta en pasos", () => {
 
   it("la CLABE cuenta dígitos (sin agrupar al escribir)", () => {
     expect(clabeCounter("032180000118")).toBe("12 de 18");
-    expect(clabeSupport()).toBe("Ahí te llega lo que cobras.");
+    expect(clabeSupport()).toBe(
+      "Para que los cobros CoDi lleguen directo a tu cuenta.",
+    );
     expect(clabeSupport("•••• 1234")).toBe(
       "Ya teníamos •••• 1234. Escríbela completa otra vez.",
     );
@@ -110,11 +142,13 @@ describe("alta en pasos", () => {
     const rows = reviewRows(FULL);
     expect(rows.map((r) => r.label)).toEqual([
       "Nombre",
-      "Consultorio",
-      "Consulta",
+      "Tipo de negocio",
+      "Negocio",
+      "Precio por consulta",
       "CLABE",
       "Titular",
     ]);
+    expect(rows.find((r) => r.step === "kind")?.value).toBe("Consultorio");
     expect(rows.find((r) => r.step === "price")?.value).toBe("$550");
     expect(rows.find((r) => r.step === "clabe")?.value).toBe("•••• 9719");
     expect(JSON.stringify(rows)).not.toContain(CLABE);
@@ -128,6 +162,10 @@ describe("alta en pasos", () => {
     expect(saved.clabeMasked).toBe("•••• 9719");
     const back = parseSaved(raw);
     expect(back?.name).toBe("Mariana Lozano");
+    expect(back?.kind).toBe("consultorio");
+    expect(
+      parseSaved(JSON.stringify({ kind: "tienda" }))?.kind,
+    ).toBeUndefined();
     expect(parseSaved("{roto")).toBeNull();
     // Aunque alguien meta la CLABE a mano, no se lee.
     expect(
@@ -153,9 +191,11 @@ describe("alta en pasos", () => {
         clinic: "Nutrición Lozano",
         price: "550",
         holder: "Jorge Ruiz",
+        specialty: "Nutrición",
       },
       null,
     );
+    expect(form.kind).toBe("consultorio");
     expect(form.holderOther).toBe(true);
     expect(form.holder).toBe("Jorge Ruiz");
   });
@@ -165,12 +205,37 @@ describe("alta en pasos", () => {
       "Sí, a nombre de Mariana Lozano",
     );
     expect(changeLabel("Nombre")).toBe("Cambiar nombre");
-    expect(changeLabel("Consultorio")).toBe("Cambiar consultorio");
+    expect(changeLabel("Negocio")).toBe("Cambiar negocio");
     expect(changeLabel("CLABE")).toBe("Cambiar CLABE");
-    expect(STEP_COPY.price.placeholder).toBe("");
   });
 
   it("le habla por su nombre", () => {
     expect(firstName("  Mariana Lozano ")).toBe("Mariana");
+  });
+
+  it("avisa al momento, sin regañar mientras escribe", () => {
+    const f = { ...FULL };
+    expect(liveHint("name", { ...f, name: "M" })).toBeNull();
+    expect(liveHint("name", f)).toEqual({
+      tone: "ok",
+      text: "Mucho gusto, Mariana.",
+    });
+    expect(liveHint("price", { ...f, price: "" })).toBeNull();
+    expect(liveHint("price", f)).toEqual({
+      tone: "ok",
+      text: "Cada consulta se cobrará en $550.",
+    });
+    expect(liveHint("price", { ...f, price: "abc" })?.tone).toBe("bad");
+    expect(liveHint("clabe", { ...f, clabe: "0321800001" })).toEqual({
+      tone: "info",
+      text: "Faltan 8 dígitos.",
+    });
+    expect(liveHint("clabe", { ...f, clabe: "03218000011835971" })?.text).toBe(
+      "Falta 1 dígito.",
+    );
+    expect(liveHint("clabe", f)?.tone).toBe("ok");
+    expect(liveHint("clabe", { ...f, clabe: "032180000118359710" })?.tone).toBe(
+      "bad",
+    );
   });
 });
