@@ -1,11 +1,20 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { FlatList, RefreshControl, StyleSheet, Text, View } from "react-native";
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { api } from "../../api/client";
 import { call } from "../../api/errors";
 import { useApi } from "../../hooks/useApi";
 import { dayLabel, daySummary, dayTitle, shiftDay } from "../../lib/agenda";
 import { formatMoney, mxDay } from "../../lib/format";
+import { pendingSummary } from "../../lib/plans";
+import { useUnreadAlerts } from "../../state/alerts";
 import { useAppEvents, useEventsStatus } from "../../state/events";
 import { colors, radius } from "../../theme/tokens";
 import { Button, Card, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
@@ -31,7 +40,7 @@ export default function Hoy() {
     () =>
       call(
         api.GET("/plans", {
-          params: { query: { status: "pending", limit: 5 } },
+          params: { query: { status: "pending", limit: 50 } },
         }),
       ),
     [],
@@ -57,7 +66,10 @@ export default function Hoy() {
   const current = agenda.data?.day === day ? agenda.data : undefined;
   const items = current?.items ?? [];
   const sum = daySummary(items);
-  const pendingPlans = plans.data?.items.length ?? 0;
+  const pendingList = plans.data?.items ?? [];
+  const pendingPlans = pendingList.length;
+  const summaryText = pendingSummary(pendingList);
+  const unread = useUnreadAlerts();
   const isToday = day === today;
   const go = (d: string) => setPicked(d === today ? null : d);
 
@@ -67,14 +79,30 @@ export default function Hoy() {
         <Text style={s.title} accessibilityRole="header">
           {dayTitle(day, today)}
         </Text>
-        <Text
-          style={s.live}
-          accessibilityLabel={
-            live === "open" ? "En vivo" : "Sin conexión en vivo"
-          }
-        >
-          {live === "open" ? "● En vivo" : "○ Reconectando"}
-        </Text>
+        <View style={s.headRight}>
+          <Text
+            style={s.live}
+            accessibilityLabel={
+              live === "open" ? "En vivo" : "Sin conexión en vivo"
+            }
+          >
+            {live === "open" ? "● En vivo" : "○ Reconectando"}
+          </Text>
+          <Pressable
+            onPress={() => router.push("/avisos")}
+            accessibilityRole="button"
+            accessibilityLabel={
+              unread > 0
+                ? `Avisos de tus pacientes, ${unread} nuevos`
+                : "Avisos de tus pacientes"
+            }
+            hitSlop={8}
+          >
+            <Text style={[s.avisos, unread > 0 && s.avisosNew]}>
+              {unread > 0 ? `Avisos · ${unread}` : "Avisos"}
+            </Text>
+          </Pressable>
+        </View>
       </View>
       <Text style={s.date}>{dayLabel(day)}</Text>
 
@@ -128,30 +156,39 @@ export default function Hoy() {
         <Card
           style={s.plan}
           onPress={() => router.push("/planes")}
-          label={`Tienes ${pendingPlans} plan por aprobar. Abrir planes.`}
+          label={`${summaryText.title}. Abrir planes.`}
         >
-          <Text style={ui.strong}>Tienes un plan por aprobar</Text>
-          <Text style={ui.ink2}>
-            Nada se manda hasta que lo apruebes. Toca para revisarlo.
-          </Text>
+          <Text style={ui.strong}>{summaryText.title}</Text>
+          <Text style={ui.ink2}>{summaryText.text}</Text>
         </Card>
       ) : null}
 
       {agenda.error && current ? <ErrorBox message={agenda.error} /> : null}
       <View style={s.listHead}>
         <Text style={s.listTitle}>Citas y cobros</Text>
-        <Button
-          label="Nueva cita"
-          kind="secondary"
-          compact
-          hint="Agendar y cobrar sin escribirle al asistente"
-          onPress={() =>
-            router.push({
-              pathname: "/accion",
-              params: { kind: "cobrar", day },
-            })
-          }
-        />
+        <View style={s.listBtns}>
+          <Button
+            label="Reagendar"
+            kind="secondary"
+            compact
+            hint="Mover una cita a otro día u hora"
+            onPress={() =>
+              router.push({ pathname: "/accion", params: { kind: "mover" } })
+            }
+          />
+          <Button
+            label="Nueva cita"
+            kind="secondary"
+            compact
+            hint="Agendar y cobrar sin escribirle a En Corto"
+            onPress={() =>
+              router.push({
+                pathname: "/accion",
+                params: { kind: "cobrar", day },
+              })
+            }
+          />
+        </View>
       </View>
     </View>
   );
@@ -207,7 +244,10 @@ const s = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: -0.5,
   },
+  headRight: { alignItems: "flex-end", gap: 4 },
   live: { color: colors.ink3, fontSize: 13, fontWeight: "600" },
+  avisos: { color: colors.ink2, fontSize: 13, fontWeight: "700" },
+  avisosNew: { color: colors.accent },
   date: { color: colors.ink2, fontSize: 16, marginTop: 2, marginBottom: 12 },
   summary: {
     backgroundColor: colors.surface,
@@ -241,6 +281,7 @@ const s = StyleSheet.create({
     marginTop: 24,
     marginBottom: 10,
   },
+  listBtns: { flexDirection: "row", gap: 8 },
   listTitle: {
     color: colors.ink2,
     fontSize: 13,

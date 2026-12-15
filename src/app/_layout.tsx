@@ -6,6 +6,7 @@ import { usePush } from "../push";
 import { AuthProvider, useAuth } from "../state/auth";
 import { EventsProvider } from "../state/events";
 import { colors } from "../theme/tokens";
+import { AlertsCollector } from "../ui/AlertsCollector";
 import { Loading } from "../ui/kit";
 import { PushBanner } from "../ui/PushBanner";
 import { YaCayo } from "../ui/YaCayo";
@@ -68,10 +69,21 @@ function Routes() {
             name="perfil"
             options={{ headerShown: true, title: "Tu perfil" }}
           />
+          <Stack.Screen name="bienvenida" />
+          <Stack.Screen name="conexion" />
+          <Stack.Screen
+            name="avisos"
+            options={{ headerShown: true, title: "Avisos" }}
+          />
+          <Stack.Screen
+            name="equipo"
+            options={{ headerShown: true, title: "Tu equipo" }}
+          />
         </Stack.Protected>
       </Stack>
       {operator ? (
         <>
+          <AlertsCollector />
           <PushBanner />
           <YaCayo />
         </>

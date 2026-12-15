@@ -73,7 +73,7 @@ export default function PacienteDetalle() {
         <KV k="Pagos confirmados" v={String(p.stats.verifiedPayments ?? 0)} />
         <KV k="Faltas" v={String(p.stats.missed ?? 0)} />
       </Card>
-      <View style={{ marginTop: 16 }}>
+      <View style={{ marginTop: 16, gap: 10 }}>
         <Button
           label="Nueva cita y cobro"
           kind="secondary"
@@ -83,6 +83,18 @@ export default function PacienteDetalle() {
             router.push({
               pathname: "/accion",
               params: { kind: "cobrar", alias: p.alias },
+            })
+          }
+        />
+        <Button
+          label="Mensaje al paciente"
+          kind="secondary"
+          hint="Arma un mensaje que tú apruebas; solo si te escribió en las últimas 24 horas"
+          disabled={!p.consent}
+          onPress={() =>
+            router.push({
+              pathname: "/accion",
+              params: { kind: "mensaje", patientId: p.id, alias: p.alias },
             })
           }
         />

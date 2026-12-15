@@ -13,8 +13,10 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { isUnavailableMessage } from "../api/errors";
 import type { PaymentStatus } from "../api/types";
 import { statusInfo, type Tone } from "../lib/format";
+import { plainText } from "../lib/plans";
 import { colors, radius } from "../theme/tokens";
 
 export function Title({
@@ -212,9 +214,28 @@ export function ErrorBox({
   message: string;
   onRetry?: () => void;
 }) {
+  // 503 `unavailable`: no es un error de la app ni tuyo. Se dice con calma.
+  if (isUnavailableMessage(message))
+    return (
+      <View style={s.calmBox} accessibilityRole="alert">
+        <Text style={s.calmTitle}>No disponible por ahora</Text>
+        <Text style={s.errorText}>
+          No pudimos abrir tus datos en este momento. No hiciste nada mal:
+          espera un momento y reintenta.
+        </Text>
+        {onRetry ? (
+          <Button
+            label="Reintentar"
+            kind="secondary"
+            compact
+            onPress={onRetry}
+          />
+        ) : null}
+      </View>
+    );
   return (
     <View style={s.errorBox} accessibilityRole="alert">
-      <Text style={s.errorText}>{message}</Text>
+      <Text style={s.errorText}>{plainText(message)}</Text>
       {onRetry ? (
         <Button label="Reintentar" kind="secondary" compact onPress={onRetry} />
       ) : null}
@@ -402,6 +423,15 @@ const s = StyleSheet.create({
     alignItems: "flex-start",
   },
   errorText: { color: colors.ink, fontSize: 15, lineHeight: 21 },
+  calmBox: {
+    borderColor: colors.ink3,
+    borderWidth: 1,
+    borderRadius: radius.surface,
+    padding: 16,
+    gap: 10,
+    alignItems: "flex-start",
+  },
+  calmTitle: { color: colors.ink, fontSize: 16, fontWeight: "700" },
   seg: {
     flexDirection: "row",
     backgroundColor: colors.surface,

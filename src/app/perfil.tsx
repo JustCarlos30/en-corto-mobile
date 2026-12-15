@@ -133,7 +133,7 @@ export default function Perfil() {
         {bankChange ? (
           <Text style={s.warn}>
             Al cambiar la CLABE o el titular volvemos a registrar tu cuenta con
-            el banco y te avisamos por WhatsApp.
+            el banco y te avisamos aquí, en la app.
           </Text>
         ) : null}
         {error ? <ErrorBox message={error} /> : null}

@@ -1,7 +1,8 @@
-// Acciones rápidas sin escribirle una frase al asistente. Cada una arma un
-// plan con POST /plans (pasos de texto en el mismo formato que los del
-// asistente) y la tarjeta para aprobarlo queda aquí mismo. No se hace nada
-// hasta que ella toca «Aprobar».
+// Acciones rápidas sin escribirle una frase a En Corto: cobrar, recordar, marcar
+// asistencia, reagendar y escribirle a un paciente. Cada una arma un plan con
+// POST /plans (pasos de texto en el mismo formato que los del asistente) y la
+// tarjeta para aprobarlo queda aquí mismo. No se hace nada hasta que ella toca
+// «Aprobar». Si el servidor rechaza el paso, se muestra su motivo tal cual.
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -10,28 +11,52 @@ import { call, errorMessage } from "../api/errors";
 import type { Plan } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import { dayLabel, dayTitle, shiftDay } from "../lib/agenda";
-import { mxDay, pesosInput } from "../lib/format";
+import {
+  formatDateTime,
+  formatMoney,
+  formatTime,
+  mxDay,
+  pesosInput,
+} from "../lib/format";
 import {
   ATTENDANCE_OPTIONS,
   type AttendanceValue,
   attendanceStep,
   type ChargeForm,
+  canMove,
   chargeStep,
+  MESSAGE_MAX,
+  MESSAGE_RULE,
+  messageBlocked,
+  messageStep,
+  moveStep,
   mxIso,
   type RemindOption,
   remindOptions,
   remindStep,
 } from "../lib/quick-actions";
 import { colors } from "../theme/tokens";
-import { Button, Card, ErrorBox, Field, Segmented, Title, ui } from "../ui/kit";
+import {
+  Button,
+  Card,
+  Empty,
+  ErrorBox,
+  Field,
+  Loading,
+  Segmented,
+  Title,
+  ui,
+} from "../ui/kit";
 import { PlanCard, PlanSummary } from "../ui/PlanCard";
 
-type Kind = "cobrar" | "recordar" | "asistencia";
+type Kind = "cobrar" | "recordar" | "asistencia" | "mover" | "mensaje";
 
 const TITLE: Record<Kind, string> = {
   cobrar: "Nueva cita y cobro",
   recordar: "Mandar recordatorio",
   asistencia: "Marcar asistencia",
+  mover: "Reagendar una cita",
+  mensaje: "Mensaje al paciente",
 };
 
 /** Hora redonda siguiente en México, como sugerencia. */
@@ -47,6 +72,44 @@ function useDebounced<T>(value: T, ms = 300): T {
     return () => clearTimeout(t);
   }, [value, ms]);
   return v;
+}
+
+/** Día con flechas (‹ ›): el mismo selector para cobrar y para reagendar. */
+function DayPicker({
+  day,
+  onChange,
+  error,
+}: {
+  day: string;
+  onChange: (d: string) => void;
+  error?: string;
+}) {
+  const today = mxDay();
+  return (
+    <View>
+      <Text style={s.label}>Día</Text>
+      <View style={s.dayRow}>
+        <Button
+          label="‹"
+          kind="secondary"
+          compact
+          hint="Día anterior"
+          onPress={() => onChange(shiftDay(day, -1))}
+        />
+        <Text style={s.dayText} accessibilityLiveRegion="polite">
+          {dayTitle(day, today)} · {dayLabel(day)}
+        </Text>
+        <Button
+          label="›"
+          kind="secondary"
+          compact
+          hint="Día siguiente"
+          onPress={() => onChange(shiftDay(day, 1))}
+        />
+      </View>
+      {error ? <Text style={s.fieldError}>{error}</Text> : null}
+    </View>
+  );
 }
 
 function CobrarForm({
@@ -131,26 +194,7 @@ function CobrarForm({
         placeholder="650"
         error={errors.amount}
       />
-      <Text style={s.label}>Día</Text>
-      <View style={s.dayRow}>
-        <Button
-          label="‹"
-          kind="secondary"
-          compact
-          hint="Día anterior"
-          onPress={() => setDay((d) => shiftDay(d, -1))}
-        />
-        <Text style={s.dayText} accessibilityLiveRegion="polite">
-          {dayTitle(day, today)} · {dayLabel(day)}
-        </Text>
-        <Button
-          label="›"
-          kind="secondary"
-          compact
-          hint="Día siguiente"
-          onPress={() => setDay((d) => shiftDay(d, 1))}
-        />
-      </View>
+      <DayPicker day={day} onChange={setDay} error={errors.day} />
       <Field
         label="Hora"
         value={time}
@@ -245,17 +289,266 @@ function AsistenciaForm({
   );
 }
 
+/** Reagendar: elegir la cita (si no viene elegida), el día y la hora nuevos. */
+function MoverForm({
+  chargeId,
+  onStep,
+  busy,
+}: {
+  chargeId?: string;
+  onStep: (step: string) => void;
+  busy: boolean;
+}) {
+  const [picked, setPicked] = useState<string | undefined>(chargeId);
+  const from = mxDay();
+  const list = useApi(
+    () =>
+      chargeId
+        ? Promise.resolve({ items: [], nextCursor: null })
+        : call(
+            api.GET("/charges", {
+              params: { query: { from, to: mxDay(new Date(), 30), limit: 50 } },
+            }),
+          ),
+    [chargeId, from],
+  );
+  const one = useApi(
+    () =>
+      picked
+        ? call(api.GET("/charges/{id}", { params: { path: { id: picked } } }))
+        : Promise.resolve(null),
+    [picked],
+  );
+  const charge = one.data ?? undefined;
+  const [day, setDay] = useState("");
+  const [time, setTime] = useState("");
+  const [errors, setErrors] = useState<
+    Partial<Record<"chargeId" | "day" | "time", string>>
+  >({});
+
+  // Al elegir la cita, el formulario arranca en su fecha actual.
+  useEffect(() => {
+    if (charge) {
+      setDay(mxDay(new Date(charge.appointmentAt)));
+      setTime(formatTime(charge.appointmentAt));
+      setErrors({});
+    }
+  }, [charge]);
+
+  if (!picked) {
+    const upcoming = (list.data?.items ?? [])
+      .filter((c) => canMove(c) && Date.parse(c.appointmentAt) > Date.now())
+      .sort((a, b) => a.appointmentAt.localeCompare(b.appointmentAt));
+    return (
+      <View style={ui.gapM}>
+        <Text style={ui.ink2}>¿Qué cita quieres mover?</Text>
+        {list.loading ? (
+          <Loading />
+        ) : list.error ? (
+          <ErrorBox message={list.error} onRetry={() => list.reload()} />
+        ) : upcoming.length === 0 ? (
+          <Empty
+            title="No hay citas que se puedan mover."
+            text="Aquí salen las próximas citas agendadas, sin las canceladas, las ya cerradas ni las que tienen un cobro por revisar."
+          />
+        ) : (
+          upcoming.map((c) => (
+            <Card
+              key={c.id}
+              onPress={() => setPicked(c.id)}
+              label={`${c.patient.alias}, ${formatDateTime(c.appointmentAt)}`}
+              style={s.pick}
+            >
+              <View style={ui.grow}>
+                <Text style={ui.strong}>{c.patient.alias}</Text>
+                <Text style={ui.ink2}>{formatDateTime(c.appointmentAt)}</Text>
+              </View>
+              <Text style={s.pickGo}>Elegir</Text>
+            </Card>
+          ))
+        )}
+      </View>
+    );
+  }
+  if (one.loading) return <Loading />;
+  if (!charge)
+    return (
+      <ErrorBox
+        message={one.error ?? "No encontré esa cita."}
+        onRetry={() => one.reload()}
+      />
+    );
+  if (!canMove(charge))
+    return (
+      <ErrorBox message="Esta cita ya no se puede mover: está cancelada, cerrada o su cobro está por revisar." />
+    );
+
+  function submit() {
+    if (!charge) return;
+    const r = moveStep(
+      { chargeId: charge.id, day, time },
+      charge.appointmentAt,
+      Date.now(),
+    );
+    if (!r.ok) {
+      setErrors(r.errors);
+      return;
+    }
+    setErrors({});
+    onStep(r.step);
+  }
+
+  return (
+    <View>
+      <Card style={s.current}>
+        <Text style={ui.ink3}>Cita de</Text>
+        <Text style={ui.strong}>{charge.patient.alias}</Text>
+        <Text style={ui.ink2}>
+          Ahora: {formatDateTime(charge.appointmentAt)}
+        </Text>
+        {charge.status === "verified" ? (
+          <Text style={ui.ink3}>
+            Ya pagó {formatMoney(charge.amountMinor)}: seguirá pagada con la
+            fecha nueva.
+          </Text>
+        ) : null}
+        {!chargeId ? (
+          <Button
+            label="Elegir otra"
+            kind="ghost"
+            compact
+            onPress={() => setPicked(undefined)}
+          />
+        ) : null}
+      </Card>
+      <View style={s.gap} />
+      <DayPicker day={day} onChange={setDay} error={errors.day} />
+      <Field
+        label="Hora nueva"
+        value={time}
+        onChangeText={setTime}
+        keyboardType="numbers-and-punctuation"
+        placeholder="10:30"
+        help="Hora de México, de 00:00 a 23:59."
+        error={errors.time}
+      />
+      <Text style={ui.ink3}>
+        Cambia solo la fecha; el cobro no se toca. Si ella te escribió en las
+        últimas 24 h se le avisa; si no, tendrás que avisarle tú. Tú apruebas
+        antes.
+      </Text>
+      <View style={s.submit}>
+        <Button
+          label="Preparar cambio"
+          onPress={submit}
+          busy={busy}
+          disabled={busy}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** Mensaje libre a un paciente: la regla de las 24 h va antes de escribir. */
+function MensajeForm({
+  patientId,
+  onStep,
+  busy,
+}: {
+  patientId: string;
+  onStep: (step: string) => void;
+  busy: boolean;
+}) {
+  const patient = useApi(
+    () =>
+      call(api.GET("/patients/{id}", { params: { path: { id: patientId } } })),
+    [patientId],
+  );
+  const [text, setText] = useState("");
+  const [errors, setErrors] = useState<
+    Partial<Record<"phone" | "text", string>>
+  >({});
+  if (patient.loading) return <Loading />;
+  if (!patient.data)
+    return (
+      <ErrorBox
+        message={patient.error ?? "No encontré a ese paciente."}
+        onRetry={() => patient.reload()}
+      />
+    );
+  const p = patient.data;
+  const blocked = messageBlocked(p);
+  const left = MESSAGE_MAX - text.trim().length;
+
+  function submit() {
+    const r = messageStep({ phone: p.phone, text });
+    if (!r.ok) {
+      setErrors(r.errors);
+      return;
+    }
+    setErrors({});
+    onStep(r.step);
+  }
+
+  return (
+    <View>
+      <Card style={s.current}>
+        <Text style={ui.ink3}>Para</Text>
+        <Text style={ui.strong}>{p.alias}</Text>
+      </Card>
+      <View style={s.rule}>
+        <Text style={s.ruleTitle}>Cuándo se puede</Text>
+        <Text style={ui.ink2}>{MESSAGE_RULE}</Text>
+      </View>
+      {blocked ? (
+        <ErrorBox message={blocked} />
+      ) : (
+        <>
+          <Field
+            label="Mensaje"
+            value={text}
+            onChangeText={setText}
+            multiline
+            maxLength={MESSAGE_MAX + 40}
+            placeholder="Hola, ¿te queda bien a las 5?"
+            style={s.textarea}
+            error={errors.text ?? errors.phone}
+            help={`${left >= 0 ? `Te quedan ${left}` : `Te pasas ${-left}`} caracteres. Va tal cual, como mensaje libre.`}
+          />
+          <Text style={ui.ink3}>
+            Te armo el plan y tú lo apruebas. No se manda nada antes.
+          </Text>
+          <View style={s.submit}>
+            <Button
+              label="Preparar mensaje"
+              onPress={submit}
+              busy={busy}
+              disabled={busy}
+            />
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
 export default function Accion() {
   const p = useLocalSearchParams<{
     kind?: string;
     chargeId?: string;
     alias?: string;
+    patientId?: string;
     amountMinor?: string;
     concept?: string;
     day?: string;
   }>();
   const kind: Kind =
-    p.kind === "recordar" || p.kind === "asistencia" ? p.kind : "cobrar";
+    p.kind === "recordar" ||
+    p.kind === "asistencia" ||
+    p.kind === "mover" ||
+    p.kind === "mensaje"
+      ? p.kind
+      : "cobrar";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -285,7 +578,13 @@ export default function Accion() {
       <Stack.Screen options={{ title: TITLE[kind] }} />
       <Title
         sub={
-          kind === "cobrar" ? "Sin escribirle al asistente." : `Cita${subject}`
+          kind === "cobrar"
+            ? "Sin escribirle a En Corto."
+            : kind === "mensaje"
+              ? "Un texto tuyo, directo a su WhatsApp."
+              : kind === "mover"
+                ? "Cambias la fecha; tú apruebas antes de que se mueva."
+                : `Cita${subject}`
         }
       >
         {TITLE[kind]}
@@ -297,6 +596,7 @@ export default function Accion() {
             <PlanCard
               plan={plan}
               onSettled={(done) => setResult(done ?? "rejected")}
+              onStale={() => setResult("rejected")}
             />
           ) : result === "rejected" ? (
             <Card>
@@ -335,6 +635,10 @@ export default function Accion() {
               onStep={propose}
               busy={busy}
             />
+          ) : kind === "mover" ? (
+            <MoverForm chargeId={p.chargeId} onStep={propose} busy={busy} />
+          ) : kind === "mensaje" && p.patientId ? (
+            <MensajeForm patientId={p.patientId} onStep={propose} busy={busy} />
           ) : (
             <ErrorBox message="Falta la cita. Vuelve y elige una." />
           )}
@@ -370,4 +674,30 @@ const s = StyleSheet.create({
   },
   chipText: { color: colors.ink, fontSize: 14, fontWeight: "600" },
   submit: { marginTop: 16 },
+  fieldError: {
+    color: colors.danger,
+    fontSize: 13,
+    marginTop: -8,
+    marginBottom: 12,
+  },
+  gap: { height: 16 },
+  current: { gap: 2 },
+  pick: { flexDirection: "row", alignItems: "center", gap: 12 },
+  pickGo: { color: colors.accent, fontSize: 14, fontWeight: "700" },
+  rule: {
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+    gap: 4,
+    marginVertical: 14,
+  },
+  ruleTitle: {
+    color: colors.ink3,
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.5,
+    textTransform: "uppercase",
+  },
+  textarea: { minHeight: 110, paddingTop: 12, textAlignVertical: "top" },
 });

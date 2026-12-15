@@ -15,6 +15,7 @@ import { formatDateTime, formatMoney, maskedPhone } from "../../lib/format";
 import { CHARGE_CLOSED, chargeSettled, pollUntil } from "../../lib/settle";
 import { useAppEvents } from "../../state/events";
 import { colors } from "../../theme/tokens";
+import { AgentAvatar } from "../../ui/AgentAvatar";
 import {
   Button,
   Card,
@@ -143,9 +144,12 @@ export default function CobroDetalle() {
         </Text>
         <StatusChip status={c.status} />
         {verified && c.verifiedAt ? (
-          <Text style={s.verified}>
-            Confirmado por el banco el {formatDateTime(c.verifiedAt)}
-          </Text>
+          <View style={s.signed}>
+            <AgentAvatar id="banco" size={30} background={colors.bg} />
+            <Text style={s.verified}>
+              Lo confirmó El Banco el {formatDateTime(c.verifiedAt)}
+            </Text>
+          </View>
         ) : (
           <Text style={ui.ink2}>
             Todavía no hay confirmación del banco. Una captura o un «ya pagué»
@@ -249,6 +253,7 @@ const s = StyleSheet.create({
     letterSpacing: -1,
     fontVariant: ["tabular-nums"],
   },
+  signed: { flexDirection: "row", alignItems: "center", gap: 10 },
   verified: { color: colors.accent, fontSize: 15, fontWeight: "600" },
   link: { color: colors.accent, fontSize: 15, fontWeight: "600" },
   actions: { gap: 10 },

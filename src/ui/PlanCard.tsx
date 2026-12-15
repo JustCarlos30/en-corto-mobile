@@ -1,17 +1,24 @@
-// Tarjeta de un plan del asistente: pasos, aprobar o rechazar, cuenta regresiva
-// y el estado «lo estoy haciendo». La usan Planes y el chat, así que se
-// comporta igual en los dos. Nada que mueva dinero o le escriba a un paciente
-// pasa sin que la operadora toque «Aprobar» (o diga «Sí» en WhatsApp).
+// Tarjeta de un plan: pasos, aprobar o rechazar, cuenta regresiva y el estado
+// «lo estoy haciendo». La usan Planes, el chat y las acciones rápidas, así que
+// se comporta igual en todos. Puede haber varios planes pendientes a la vez
+// (el tuyo y un «mover cita» por cada paciente que lo pidió). Cada paso dice
+// qué agente del equipo lo propone. Nada que mueva dinero o le escriba a un
+// paciente pasa sin que la operadora toque «Aprobar».
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api } from "../api/client";
-import { call, errorMessage } from "../api/errors";
+import { ApiError, call, errorMessage } from "../api/errors";
 import type { Plan, PlanStep } from "../api/types";
 import { useApi, useNow } from "../hooks/useApi";
+import { agentForMissing, agentForStep } from "../lib/agents";
 import {
   approvalBody,
   formatCountdown,
   isActionable,
+  isWarning,
+  PLAN_STALE_MESSAGE,
+  plainText,
+  planOrigin,
   remainingMs,
   selectableSteps,
   toggleStep,
@@ -19,6 +26,7 @@ import {
 import { pollUntil } from "../lib/settle";
 import { useAppEvents } from "../state/events";
 import { colors } from "../theme/tokens";
+import { AgentTag } from "./AgentAvatar";
 import { Button, Card, Checkbox, Chip, ErrorBox, Loading, ui } from "./kit";
 
 const STEP_STATE: Record<
@@ -38,20 +46,27 @@ export const PLAN_STATUS: Record<Plan["status"], string> = {
   expired: "Venció",
 };
 
-const SOURCE: Record<Plan["source"], string> = {
-  assistant: "Lo propuso el asistente",
-  app: "Lo armaste en la app",
-  patient: "Por un mensaje de un paciente",
-};
+/** Quién propone el paso: el agente según el tipo de paso (lib/agents.ts). */
+function StepAgent({ step }: { step: PlanStep }) {
+  return (
+    <View style={s.agent}>
+      <AgentTag id={agentForStep(step).id} />
+    </View>
+  );
+}
 
 export function StepLine({ step }: { step: PlanStep }) {
   const st = STEP_STATE[step.state];
+  const warn = isWarning(step);
   return (
     <View style={s.stepLine}>
       <Text style={s.stepN}>{step.n}.</Text>
       <View style={ui.grow}>
         <Text style={ui.ink}>{step.summary}</Text>
-        {step.result ? <Text style={ui.ink3}>{step.result}</Text> : null}
+        {step.result ? (
+          <Text style={warn ? s.warn : ui.ink3}>{plainText(step.result)}</Text>
+        ) : null}
+        <StepAgent step={step} />
       </View>
       <Chip label={st.label} tone={st.tone} />
     </View>
@@ -61,10 +76,13 @@ export function StepLine({ step }: { step: PlanStep }) {
 function PendingPlan({
   plan,
   onChanged,
+  onStale,
   highlight,
 }: {
   plan: Plan;
   onChanged: (p: Plan | null) => void;
+  /** 409: venció, ya se decidió o lo reemplazó otro plan. */
+  onStale: () => void;
   highlight?: boolean;
 }) {
   const now = useNow();
@@ -91,7 +109,10 @@ function PendingPlan({
       );
       onChanged(r.plan);
     } catch (e) {
-      setError(errorMessage(e));
+      if (e instanceof ApiError && e.status === 409) {
+        setError(PLAN_STALE_MESSAGE);
+        onStale();
+      } else setError(errorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -106,15 +127,24 @@ function PendingPlan({
       );
       onChanged(null);
     } catch (e) {
-      setError(errorMessage(e));
+      if (e instanceof ApiError && e.status === 409) {
+        setError(PLAN_STALE_MESSAGE);
+        onStale();
+      } else setError(errorMessage(e));
       setBusy(null);
     }
   }
 
+  const origin = planOrigin(plan);
+
   return (
     <Card style={highlight ? { ...s.planCard, ...s.planFocus } : s.planCard}>
       <View style={s.planHead}>
-        <Text style={ui.ink2}>{SOURCE[plan.source]}</Text>
+        {origin.patientRequest ? (
+          <Chip label={origin.label} tone="wait" />
+        ) : (
+          <Text style={ui.ink2}>{origin.label}</Text>
+        )}
         <Text
           style={[s.countdown, left < 60_000 && s.countdownLow]}
           accessibilityLabel={
@@ -126,8 +156,9 @@ function PendingPlan({
       </View>
 
       <Text style={s.planLead}>
-        {open.length === 1 ? "Este es el paso. " : `Son ${open.length} pasos. `}
-        Elige cuáles apruebas; nada se manda antes.
+        {origin.patientRequest
+          ? "Tu paciente pidió este cambio. Si lo apruebas, la cita se mueve; si no, sigue igual."
+          : `${open.length === 1 ? "Este es el paso. " : `Son ${open.length} pasos. `}Elige cuáles apruebas; nada se manda antes.`}
       </Text>
 
       {plan.steps.map((step) =>
@@ -143,6 +174,7 @@ function PendingPlan({
               <Text style={s.stepN}>{step.n}. </Text>
               {step.summary}
             </Text>
+            <StepAgent step={step} />
           </Checkbox>
         ) : (
           <StepLine key={step.n} step={step} />
@@ -152,6 +184,7 @@ function PendingPlan({
       {plan.missing?.length ? (
         <View style={s.missing}>
           <Text style={s.missingTitle}>Me falta para cobrar</Text>
+          <AgentTag id={agentForMissing().id} />
           {plan.missing.map((m) => (
             <Text key={m.query} style={ui.ink2}>
               «{m.query}»: {m.reason}
@@ -209,7 +242,7 @@ function PendingPlan({
         )
       ) : (
         <Text style={ui.ink3}>
-          Este plan ya no se puede aprobar. Pídele al asistente uno nuevo.
+          Este plan ya no se puede aprobar. Pídele a En Corto uno nuevo.
         </Text>
       )}
     </Card>
@@ -238,15 +271,20 @@ export function PlanCard({
   plan,
   highlight,
   onSettled,
+  onStale,
 }: {
   plan: Plan;
   highlight?: boolean;
   onSettled?: (plan: Plan | null) => void;
+  /** El servidor dijo 409: este plan ya no está vigente; conviene recargar. */
+  onStale?: () => void;
 }) {
   const [running, setRunning] = useState<Plan | null>(null);
   const poll = useRef<AbortController | null>(null);
   const settled = useRef(onSettled);
   settled.current = onSettled;
+  const stale = useRef(onStale);
+  stale.current = onStale;
   useEffect(() => () => poll.current?.abort(), []);
 
   const fetchPlan = () =>
@@ -286,6 +324,7 @@ export function PlanCard({
     <PendingPlan
       plan={plan}
       highlight={highlight}
+      onStale={() => stale.current?.()}
       onChanged={(updated) => {
         if (updated?.status === "pending") waitFor(updated);
         else finish(updated);
@@ -301,7 +340,7 @@ export function PlanSummary({ plan }: { plan: Plan }) {
       ? "Listo. Así quedó:"
       : plan.status === "rejected"
         ? "Plan rechazado. No se hizo nada."
-        : "Este plan venció. Pídele al asistente uno nuevo.";
+        : "Este plan venció. Pídele a En Corto uno nuevo.";
   return (
     <Card style={plan.status === "done" ? s.result : s.planCard}>
       <Text style={ui.strong}>{title}</Text>
@@ -350,6 +389,7 @@ export function InlinePlan({ planId }: { planId: string }) {
     <PlanCard
       key={plan.data.id}
       plan={plan.data}
+      onStale={() => void plan.reload({ silent: true })}
       onSettled={(p) => {
         if (p) plan.setData(() => p);
         void plan.reload({ silent: true });
@@ -381,6 +421,8 @@ const s = StyleSheet.create({
     paddingVertical: 6,
   },
   stepN: { color: colors.ink3, fontWeight: "700" },
+  agent: { marginTop: 6 },
+  warn: { color: colors.danger, fontSize: 13, lineHeight: 18 },
   missing: {
     borderTopColor: colors.line,
     borderTopWidth: 1,

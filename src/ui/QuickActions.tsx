@@ -1,7 +1,7 @@
-// Acciones rápidas junto a una cita o un paciente. Cobrar, recordar y marcar
-// asistencia arman un plan estructurado (POST /plans) en la pantalla de acción;
-// reagendar no tiene paso estructurado en el contrato, así que deja un mensaje
-// prellenado en el chat para que ella lo complete y lo mande.
+// Acciones rápidas junto a una cita o un paciente. Todas arman un plan
+// estructurado (POST /plans) en la pantalla de acción y ahí mismo se aprueba:
+// cobrar, recordar, marcar asistencia, reagendar (`Mover`) y escribirle al
+// paciente (`Mensaje`).
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import type { Charge } from "../api/types";
@@ -9,7 +9,6 @@ import {
   chargeActions,
   QUICK_LABEL,
   type QuickKind,
-  rescheduleDraft,
 } from "../lib/quick-actions";
 import { Button, Section } from "./kit";
 
@@ -33,8 +32,18 @@ function run(kind: QuickKind, charge: Charge) {
       return;
     case "reagendar":
       router.push({
-        pathname: "/chat",
-        params: { draft: rescheduleDraft(charge), t: String(Date.now()) },
+        pathname: "/accion",
+        params: { kind: "mover", ...base },
+      });
+      return;
+    case "mensaje":
+      router.push({
+        pathname: "/accion",
+        params: {
+          kind: "mensaje",
+          ...base,
+          patientId: charge.patient.id ?? "",
+        },
       });
   }
 }
@@ -51,11 +60,7 @@ export function ChargeActions({ charge }: { charge: Charge }) {
             key={k}
             label={QUICK_LABEL[k]}
             kind="secondary"
-            hint={
-              k === "reagendar"
-                ? "Deja un mensaje listo en el chat para que lo completes"
-                : "Arma un plan que tú apruebas"
-            }
+            hint="Arma un plan que tú apruebas"
             onPress={() => run(k, charge)}
           />
         ))}

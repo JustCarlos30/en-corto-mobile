@@ -20,6 +20,7 @@ import {
   validateProfileForm,
 } from "../lib/profile";
 import { useAuth } from "../state/auth";
+import { onboarding } from "../state/onboarding";
 import { colors } from "../theme/tokens";
 import { Button, Card, ErrorBox, KV, Loading, Title, ui } from "../ui/kit";
 import { ProfileFields } from "../ui/ProfileFields";
@@ -94,9 +95,11 @@ export default function Alta() {
     setError(null);
     try {
       await call(api.POST("/signup/confirm"));
+      onboarding.offer();
       // Las sesiones `signup` ya son `operator`: rotar el par lo refleja.
       await refreshScope();
     } catch (e) {
+      onboarding.finish();
       setError(errorMessage(e));
       setBusy(false);
     }
@@ -141,7 +144,7 @@ export default function Alta() {
             </>
           ) : draft ? (
             <>
-              <Title sub="Revisa que todo esté bien. Al confirmar se activa tu cuenta y registramos tu CLABE con el banco.">
+              <Title sub="Revisa que todo esté bien. Al confirmar se activa tu cuenta y registramos tu CLABE con el banco. Después puedes conectar tu calendario.">
                 ¿Todo bien?
               </Title>
               <Card>

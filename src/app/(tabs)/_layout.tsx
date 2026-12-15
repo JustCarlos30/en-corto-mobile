@@ -1,6 +1,9 @@
+import { router } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
+import { useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useOnboardingPending } from "../../state/onboarding";
 import { colors } from "../../theme/tokens";
 import { DemoBanner } from "../../ui/rows";
 
@@ -26,6 +29,12 @@ const TABS: { name: string; title: string }[] = [
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
+  // Recién dada de alta: primero la bienvenida (cuenta bancaria y calendario).
+  const welcome = useOnboardingPending();
+  useEffect(() => {
+    if (welcome) router.replace("/bienvenida");
+  }, [welcome]);
+  if (welcome) return null;
   return (
     <View
       style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.bg }}

@@ -1,5 +1,6 @@
-// Planes del asistente. Nada que mueva dinero o le escriba a un paciente pasa
-// sin que la operadora toque «Aprobar» aquí (o diga «Sí» en WhatsApp).
+// Planes por aprobar. Puede haber varios a la vez: el tuyo y un «mover cita» por
+// cada paciente que lo pidió. Nada que mueva dinero o le escriba a un paciente
+// pasa sin que la operadora toque «Aprobar» aquí.
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
@@ -14,6 +15,7 @@ import { call } from "../../api/errors";
 import type { Plan } from "../../api/types";
 import { useApi } from "../../hooks/useApi";
 import { relativeAgo } from "../../lib/format";
+import { sortPending } from "../../lib/plans";
 import { useAppEvents } from "../../state/events";
 import { colors } from "../../theme/tokens";
 import {
@@ -69,6 +71,7 @@ export default function Planes() {
     void recent.reload({ silent: true });
   };
 
+  const count = pending.data?.items.length ?? 0;
   const history = (recent.data?.items ?? []).filter(
     (p) => p.status !== "pending" && p.id !== justDone?.id,
   );
@@ -85,7 +88,13 @@ export default function Planes() {
         />
       }
     >
-      <Title sub="Revisa cada paso. Solo se hace lo que apruebes.">
+      <Title
+        sub={
+          count > 1
+            ? `Tienes ${count} por aprobar. Cada uno se aprueba por separado.`
+            : "Revisa cada paso. Solo se hace lo que apruebes."
+        }
+      >
         Planes
       </Title>
 
@@ -111,11 +120,12 @@ export default function Planes() {
       ) : pending.error ? (
         <ErrorBox message={pending.error} onRetry={() => pending.reload()} />
       ) : pending.data?.items.length ? (
-        pending.data.items.map((p) => (
+        sortPending(pending.data.items).map((p) => (
           <PlanCard
             key={p.id}
             plan={p}
             highlight={p.id === focusId}
+            onStale={() => reloadAll()}
             onSettled={(done) => {
               setJustDone(done?.status === "done" ? done : null);
               reloadAll();
@@ -125,7 +135,7 @@ export default function Planes() {
       ) : (
         <Empty
           title="No hay planes por aprobar."
-          text="Cuando le pidas algo al asistente (por aquí o por WhatsApp), su plan aparecerá aquí."
+          text="Cuando le pidas algo a En Corto, o un paciente pida cambiar su cita, el plan aparecerá aquí."
         />
       )}
 

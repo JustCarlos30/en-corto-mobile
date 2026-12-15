@@ -1,4 +1,4 @@
-// Chat con el asistente. La respuesta no llega en la respuesta HTTP: llega
+// Chat con En Corto (el asistente). La respuesta no llega en la respuesta HTTP: llega
 // como evento `chat.message` y se recarga el historial.
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,7 +18,8 @@ import type { ChatMessage } from "../../api/types";
 import { formatDateTime } from "../../lib/format";
 import { useAppEvents } from "../../state/events";
 import { colors, radius } from "../../theme/tokens";
-import { Empty, ErrorBox, Loading, ui } from "../../ui/kit";
+import { AgentAvatar, AgentTag } from "../../ui/AgentAvatar";
+import { Button, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
 import { InlinePlan } from "../../ui/PlanCard";
 
 /** Junta páginas sin repetir, más reciente primero. */
@@ -49,8 +50,9 @@ function Bubble({ m }: { m: ChatMessage }) {
       <View
         style={[s.bubble, mine ? s.out : s.in]}
         accessible
-        accessibilityLabel={`${mine ? "Tú" : "Asistente"}: ${m.text}. ${meta}`}
+        accessibilityLabel={`${mine ? "Tú" : "En Corto"}: ${m.text}. ${meta}`}
       >
+        {mine ? null : <AgentTag id="en-corto" background={colors.waIn} />}
         <Text style={s.text}>{m.text}</Text>
         {m.planId ? (
           <Pressable
@@ -179,12 +181,20 @@ export default function Chat() {
       keyboardVerticalOffset={90}
     >
       <View style={s.head}>
-        <Text style={s.title} accessibilityRole="header">
-          Asistente
-        </Text>
-        <Text style={ui.ink3}>
-          Pídele lo que necesites. Lo que proponga lo apruebas aquí mismo.
-        </Text>
+        <AgentAvatar id="en-corto" size={48} background={colors.bg} />
+        <View style={ui.grow}>
+          <Text style={s.title} accessibilityRole="header">
+            En Corto
+          </Text>
+          <Text style={ui.ink3}>Lo que proponga, lo apruebas aquí.</Text>
+        </View>
+        <Button
+          label="Tu equipo"
+          kind="secondary"
+          compact
+          hint="Quién hace qué en En Corto"
+          onPress={() => router.push("/equipo")}
+        />
       </View>
       {loading ? (
         <Loading />
@@ -204,7 +214,7 @@ export default function Chat() {
           ListHeaderComponent={
             waiting ? (
               <Text style={s.typing} accessibilityLiveRegion="polite">
-                El asistente está escribiendo…
+                En Corto está escribiendo…
               </Text>
             ) : undefined
           }
@@ -214,7 +224,7 @@ export default function Chat() {
           ListEmptyComponent={
             <View style={s.emptyWrap}>
               <Empty
-                title="Escríbele al asistente."
+                title="Escríbele a En Corto."
                 text="Prueba «¿Cómo vamos hoy?» o «Recuérdale a Luis»."
               />
             </View>
@@ -233,7 +243,7 @@ export default function Chat() {
           style={s.input}
           multiline
           maxLength={2000}
-          accessibilityLabel="Mensaje para el asistente"
+          accessibilityLabel="Mensaje para En Corto"
         />
         <Pressable
           onPress={send}
@@ -255,14 +265,16 @@ export default function Chat() {
 
 const s = StyleSheet.create({
   head: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingTop: 16,
     paddingBottom: 10,
-    gap: 2,
+    gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
-  title: { color: colors.ink, fontSize: 28, fontWeight: "700" },
+  title: { color: colors.ink, fontSize: 26, fontWeight: "700" },
   list: { padding: 16, gap: 12, flexGrow: 1 },
   item: { gap: 8 },
   plan: { alignSelf: "stretch" },

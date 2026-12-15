@@ -21,6 +21,7 @@ import { isFresh, type PaidInfo } from "../lib/paid-moment";
 import { useAppEvents } from "../state/events";
 import { paidMoments, usePaidMoment } from "../state/paid";
 import { colors } from "../theme/tokens";
+import { AgentAvatar } from "./AgentAvatar";
 import { Button } from "./kit";
 
 /** Respeta «reducir movimiento» del sistema. */
@@ -100,7 +101,7 @@ function Moment({ info }: { info: PaidInfo }) {
     ? `Van ${agenda.paid} de ${agenda.total}${agenda.day === today ? "" : ` · ${dayLabel(agenda.day)}`}`
     : null;
   const spoken = [
-    "¡Ya cayó!",
+    "¡Ya cayó! Lo confirmó El Banco.",
     alias && amount !== undefined
       ? `${alias} pagó ${formatMoney(amount)}.`
       : null,
@@ -153,7 +154,19 @@ function Moment({ info }: { info: PaidInfo }) {
           accessibilityLiveRegion="assertive"
           accessibilityLabel={spoken}
         >
-          <Text style={s.kicker}>Pago confirmado por el banco</Text>
+          <View style={s.signed}>
+            <AgentAvatar
+              id="banco"
+              size={44}
+              mood="escucha"
+              palette="pagado"
+              background={colors.bg}
+            />
+            <View>
+              <Text style={s.kicker}>Lo confirmó El Banco</Text>
+              <Text style={s.by}>Ya está en tu cuenta</Text>
+            </View>
+          </View>
           <Text style={s.title}>¡Ya cayó!</Text>
           <View style={s.who}>
             <Text style={s.alias} numberOfLines={2}>
@@ -225,6 +238,8 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
   },
   body: { flex: 1, justifyContent: "center", gap: 20 },
+  signed: { flexDirection: "row", alignItems: "center", gap: 12 },
+  by: { color: colors.ink3, fontSize: 13, marginTop: 2 },
   kicker: {
     color: colors.ink2,
     fontSize: 14,
