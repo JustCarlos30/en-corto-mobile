@@ -1,0 +1,79 @@
+# AGENTS.md · en-corto-mobile
+
+Guía para agentes de código y para quien se suma al repo. El producto, los diagramas de arquitectura y el estado general están en el repo padre: [JustCarlos30/en-corto](https://github.com/JustCarlos30/en-corto) (`README`, `AGENTS.md`, `docs/`). Aquí solo está lo que pasa dentro de este repo.
+
+## Qué es este repo
+
+La app de la profesional (Expo SDK 58, React Native, expo-router, TypeScript). Es un cliente de la API v1 de [en-corto-backend](https://github.com/JustCarlos30/en-corto-backend): **no contiene lógica de negocio**, solo muestra lo que el backend decide. Trae un simulador del contrato (`src/api/mock/`) que es el modo demo.
+
+**En Corto** es un equipo de agentes para profesionales independientes en México (terapeutas, dentistas, nutriólogas…). La profesional chatea con su equipo desde la app o la web; el equipo propone citas, cobros con CoDi, recordatorios y mensajes, y nada se ejecuta sin su «sí». Sus pacientes no instalan nada: reciben todo por WhatsApp y pagan con CoDi. Cuando el banco confirma el pago, a ella le llega «¡Ya cayó!».
+
+## Regla de oro
+
+El modelo o un formulario **propone** → la profesional **aprueba** → el worker **ejecuta** → el servidor **verifica**. Un pago solo cuenta con el webhook firmado del proveedor (pey) **y** una consulta al proveedor que diga `PAID` con id, monto y tipo iguales. El api nunca escribe cobros. La app es la parte de «propone» y «aprueba»: nunca ejecuta ni verifica.
+
+## Invariantes de este repo (y qué los hace cumplir)
+
+| Invariante | Dónde vive y qué la comprueba |
+| --- | --- |
+| «¡Ya cayó!» solo sale de un pago confirmado (evento `payment.verified` o el toque de su push), una vez por cobro aunque lleguen evento y push. | `src/lib/paid-moment.ts`; `src/lib/paid-moment.test.ts` («el mismo cobro no se muestra dos veces»). |
+| Aprobar es explícito: sin selección no hay nada que aprobar; «todos» manda aprobar todo y algunos mandan solo sus números. | `src/lib/plans.ts`; `src/lib/plans.test.ts`. |
+| Las reglas de los pasos `Mover` y `Mensaje` dan los mismos motivos que el servidor (D17); el servidor decide. | `src/api/mock/rules.ts`; `src/api/mock/rules.test.ts`. |
+| La sesión: access token en memoria, refresh en `expo-secure-store`, rota en cada uso, un solo refresh a la vez y un reintento tras 401. | `src/api/session.ts`; `src/api/session.test.ts`. |
+| Un aviso push abre su pantalla (`payment.verified` → cobro, `plan.created` → «Por aprobar», `chat.message` → chat, `patient.alert` → avisos); con la app abierta no repite el banner de un chat a la vista. | `src/lib/notifications.ts`, `src/lib/push-controller.ts`; sus pruebas. |
+| La CLABE se valida con su dígito verificador antes de mandarla. | `src/lib/clabe.ts`; `src/lib/clabe.test.ts`. |
+| Cada destino de la navegación existe como ruta; el equipo y sus nombres son los mismos que en la web. | `src/lib/navigation.test.ts`, `src/lib/agents.test.ts`, `src/lib/team.test.ts`. |
+| El simulador respeta el contrato (SSE, refresh, 202 al cancelar con worker lento). | `src/api/mock/server.test.ts`, `contrato-nuevo.test.ts`. |
+
+## Dónde mirar primero
+
+| Si la tarea es… | Empieza en |
+| --- | --- |
+| Una pantalla | `src/app/<ruta>.tsx` (rutas de expo-router; las pestañas, en `src/app/(tabs)/`). |
+| El riel de abajo y el menú «Más» | `src/lib/navigation.ts`. |
+| Cómo se arma el Feed, Finanzas o «lo que ha hecho tu equipo» | `src/lib/feed.ts`, `finance.ts`, `team.ts` (lógica pura con pruebas). |
+| Hablar con la API, la sesión o los eventos | `src/api/client.ts`, `session.ts`, `sse.ts`; estado en `src/state/`. |
+| Entrar con Google o el alta | `src/app/login.tsx`, `src/lib/google-login.ts`, `src/app/alta.tsx`, `src/lib/onboarding-chat.ts`. |
+| Push | `src/push.ts`, `src/lib/notifications.ts`, `src/lib/push-controller.ts` y `docs/push.md`. |
+| Modo demo | `src/api/mock/` (`server.ts`, `data.ts`). |
+| Colores y estilos | `src/theme/tokens.ts`; estilos con `themed(() => StyleSheet.create(...))`. |
+| Cambió el contrato del backend | `openapi/openapi.yaml` → `pnpm api:types`. |
+
+## Comandos
+
+```sh
+pnpm install --frozen-lockfile   # dentro del checkout del repo padre: añade --ignore-workspace
+pnpm setup:tools                 # gitleaks en .tools/bin; sin él el hook pre-commit falla
+pnpm start                       # Expo; sin EXPO_PUBLIC_API_URL arranca en modo demo
+EXPO_PUBLIC_API_MOCK=1 pnpm start   # demo aunque haya URL
+pnpm check                       # lint + typecheck + pruebas + export web (lo que corre pr.yml)
+pnpm lint | pnpm typecheck | pnpm test | pnpm build
+pnpm api:types                   # regenera src/api/schema.d.ts
+```
+
+## Cómo se trabaja
+
+- Nunca se commitea a `main`. Todo entra por PR desde una rama `feature|fix|chore|docs|refactor|test|ci|perf|build|hotfix/…` (`promotion.yml` rechaza cualquier otro prefijo).
+- Commits convencionales en español con el asunto en minúsculas. commitlint **rechaza** cualquier trailer `Co-Authored-By` (hook local y CI); no lo agregues.
+- Repo público: sin secretos, teléfonos, correos ni datos reales, tampoco en el modo demo ni en pruebas. `google-services.json` está ignorado por git: nunca lo subas.
+- Las dependencias se fijan exactas. Agrega paquetes con `npx expo install <paquete>` y luego fija la versión en `package.json`.
+
+## Vocabulario
+
+Dilo como lo ve la profesional: «Por aprobar» (no «Planes»; la ruta sigue siendo `planes` por el contrato), «equipo» (no «asistente»), «¡Ya cayó!», «Van X de N», «Sin cobros todavía». El equipo: En Corto (la nube), La Agenda, El Recordatorio, Memoria, Quién es quién y El Banco (no es IA: solo cuenta lo que el banco confirma). Superficies: Chat, Feed, Finanzas, Conectores, Apariencia y «Creación de contenido (próximamente)».
+
+## Lo retirado: no se reintroduce
+
+- El código por WhatsApp y la entrada por teléfono: solo se entra con Google.
+- El flujo de la profesional por WhatsApp (WhatsApp es solo para el paciente) y el panel viejo.
+- Las sesiones por cookie.
+
+## Trampas conocidas
+
+- **No hay release.** Un merge a `main` no despliega nada: las builds se hacen a mano con EAS. No esperes que un merge llegue a un teléfono.
+- **Nunca se ha corrido en un teléfono físico.** Lo que esté verde en pruebas, web o simulador no garantiza que funcione en un dispositivo; no lo afirmes en un PR sin haberlo probado.
+- **El push no funciona en Expo Go** ni en web: pide una build propia, `extra.eas.projectId` y las cuentas de Expo y Firebase del dueño (`docs/push.md`).
+- **`openapi/openapi.yaml` es una copia** del contrato del backend; no la edites a mano. `src/api/schema.d.ts` es generado.
+- **`node-linker=hoisted`** en `.npmrc` es obligatorio para Expo con pnpm; no lo quites.
+- **Las pruebas no dependen del reloj.** La lógica pura recibe `today` (los días son de México, UTC-6); sigue ese patrón en código nuevo.
+- **Docs viejas.** `src/api/README.md` todavía describe el acceso por teléfono y código `123456` del modo demo; ya no aplica (se entra con Google). Corrígela si tocas esa carpeta.
