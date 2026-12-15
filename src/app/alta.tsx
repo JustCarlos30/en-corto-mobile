@@ -9,7 +9,6 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -56,6 +55,7 @@ import { localStore } from "../state/local";
 import { onboarding } from "../state/onboarding";
 import { colors, radius, themed } from "../theme/tokens";
 import { Icon } from "../ui/Icon";
+import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
 import { DemoBanner } from "../ui/rows";
 import { Text } from "../ui/Text";
@@ -335,10 +335,7 @@ export default function Alta() {
         <View style={[s.fill, { width: `${progress(screen) * 100}%` }]} />
       </View>
 
-      <KeyboardAvoidingView
-        style={ui.grow}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardScreen style={ui.grow}>
         <ScrollView
           contentContainerStyle={s.body}
           keyboardShouldPersistTaps="handled"
@@ -515,7 +512,7 @@ export default function Alta() {
             </Animated.View>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardScreen>
 
       <ExitDialog
         visible={confirmExit}

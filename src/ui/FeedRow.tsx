@@ -33,7 +33,7 @@ export function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
     <Card
       onPress={() => openFeedItem(item)}
       label={`${item.title}. ${item.text}. ${formatDateTime(item.at)}. Lo trae ${agentById(item.agent).name}.`}
-      style={paid ? { ...s.card, ...s.paid } : s.card}
+      style={s.card}
     >
       <View style={s.row}>
         <AgentAvatar id={item.agent} size={34} />
@@ -59,8 +59,16 @@ export function FeedRow({ item, now }: { item: FeedItem; now: Date }) {
 
 const s = themed(() =>
   StyleSheet.create({
-    card: { paddingVertical: 12 },
-    paid: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+    // Renglones sobre el fondo, separados por una línea: «¡Ya cayó!» se
+    // distingue por su título en lima, no por una caja.
+    card: {
+      backgroundColor: "transparent",
+      borderWidth: 0,
+      borderBottomWidth: 1,
+      borderRadius: 0,
+      paddingHorizontal: 4,
+      paddingVertical: 14,
+    },
     row: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
     body: { flex: 1, gap: 3 },
     head: { flexDirection: "row", alignItems: "center", gap: 6 },

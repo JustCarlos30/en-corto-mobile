@@ -2,13 +2,7 @@
 // vuelve a registrar la cuenta con el banco; el teléfono no se cambia: es la cuenta.
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { call, errorMessage } from "../api/errors";
 import type { Me } from "../api/types";
@@ -21,6 +15,7 @@ import {
   validateProfileForm,
 } from "../lib/profile";
 import { colors, themed } from "../theme/tokens";
+import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../ui/kit";
 import { ProfileFields } from "../ui/ProfileFields";
 import { Text } from "../ui/Text";
@@ -116,10 +111,7 @@ export default function Perfil() {
     form.clabe.trim() !== "" || form.holder.trim() !== profile.holder;
 
   return (
-    <KeyboardAvoidingView
-      style={ui.page}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardScreen style={ui.page}>
       <ScrollView
         contentContainerStyle={[ui.pad, { paddingTop: 16 }]}
         keyboardShouldPersistTaps="handled"
@@ -147,7 +139,7 @@ export default function Perfil() {
           />
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 

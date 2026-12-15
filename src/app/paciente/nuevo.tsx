@@ -2,20 +2,15 @@
 // el consentimiento que declara la operadora.
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from "react-native";
+import { ScrollView, StyleSheet, Switch, View } from "react-native";
 import { api } from "../../api/client";
 import { call, errorMessage } from "../../api/errors";
-import { normalizePhone } from "../../lib/format";
+import { formatDateTime, normalizePhone } from "../../lib/format";
 import { firstChargeDraft, WELCOME_COPY } from "../../lib/welcome-copy";
 import { colors, themed } from "../../theme/tokens";
-import { Button, ErrorBox, Field, ui } from "../../ui/kit";
+import { KeyboardScreen } from "../../ui/KeyboardScreen";
+import { Button, Card, ErrorBox, Field, ui } from "../../ui/kit";
+import { ProcessRow } from "../../ui/Process";
 import { Text } from "../../ui/Text";
 
 export default function NuevoPaciente() {
@@ -29,7 +24,12 @@ export default function NuevoPaciente() {
   const [errors, setErrors] = useState<{ alias?: string; phone?: string }>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  // Lo que quedó registrado, para enseñarlo paso por paso.
+  const [done, setDone] = useState<{
+    name: string;
+    consent: boolean;
+    at: string;
+  } | null>(null);
 
   async function save() {
     const name = alias.trim();
@@ -57,7 +57,7 @@ export default function NuevoPaciente() {
           params: { draft: firstChargeDraft(name), t: String(Date.now()) },
         });
       } else {
-        setDone(name);
+        setDone({ name, consent, at: new Date().toISOString() });
         setAlias("");
         setPhone("");
         setConsent(false);
@@ -70,19 +70,54 @@ export default function NuevoPaciente() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={ui.page}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
+    <KeyboardScreen style={ui.page}>
       <ScrollView
         contentContainerStyle={[ui.pad, { paddingTop: 16 }]}
         keyboardShouldPersistTaps="handled"
       >
         {done ? (
-          <Text style={s.done} accessibilityLiveRegion="polite">
-            Listo, guardamos a {done}. No le escribimos nada.
+          <Card style={s.log}>
+            <View accessible accessibilityLiveRegion="polite">
+              <ProcessRow
+                agent="quien"
+                text={`Registró a ${done.name}`}
+                note={formatDateTime(done.at)}
+                tone="ok"
+              />
+              <ProcessRow
+                text={
+                  done.consent
+                    ? "Aceptó recibir mensajes y cobros"
+                    : "Sin permiso: no se le escribe ni se le cobra"
+                }
+                note={done.consent ? "Así lo declaraste tú" : null}
+                tone={done.consent ? "ok" : "off"}
+              />
+              <ProcessRow text="No le escribimos nada" tone="ok" last />
+            </View>
+            {done.consent ? (
+              <Button
+                label={`Cobrarle a ${done.name.split(" ")[0]}`}
+                kind="secondary"
+                hint="Abre el chat con el cobro ya escrito; tú lo mandas"
+                onPress={() =>
+                  router.dismissTo({
+                    pathname: "/chat",
+                    params: {
+                      draft: firstChargeDraft(done.name),
+                      t: String(Date.now()),
+                    },
+                  })
+                }
+              />
+            ) : null}
+          </Card>
+        ) : (
+          <Text style={s.lead}>
+            Quién es quién lo registra para que tu equipo sepa a quién cobrarle.
+            Guardar no le escribe a nadie.
           </Text>
-        ) : null}
+        )}
         <Field
           label="Nombre"
           value={alias}
@@ -130,7 +165,7 @@ export default function NuevoPaciente() {
           />
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardScreen>
   );
 }
 
@@ -144,11 +179,12 @@ const s = themed(() =>
       marginBottom: 12,
     },
     actions: { gap: 10, marginTop: 8 },
-    done: {
-      color: colors.accentText,
-      fontSize: 15,
-      fontWeight: "600",
-      marginBottom: 14,
+    log: { gap: 12, marginBottom: 20 },
+    lead: {
+      color: colors.ink2,
+      fontSize: 14,
+      lineHeight: 20,
+      marginBottom: 16,
     },
   }),
 );

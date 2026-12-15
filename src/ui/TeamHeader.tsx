@@ -1,12 +1,12 @@
-// El equipo arriba al centro del chat. Cada personaje se ve como en la landing;
-// el que está trabajando (escribiendo o con algo por aprobar) sube y lleva aro
-// lima. Tocar todo el bloque abre «Lo que ha hecho tu equipo». Mientras no
-// haya actividad se muestra solo En Corto.
+// El equipo arriba del chat, en un solo renglón: las caras chicas y en qué
+// andan. El que está trabajando (escribiendo o con algo por aprobar) va a todo
+// color con su cuenta; los demás, apagados. Tocar el renglón abre «Lo que ha
+// hecho tu equipo». Mientras no haya actividad se muestra solo En Corto.
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { agentById } from "../lib/agents";
 import { type AgentState, teamStatusLine } from "../lib/team";
-import { colors, radius, themed } from "../theme/tokens";
+import { colors, themed } from "../theme/tokens";
 import { AgentAvatar } from "./AgentAvatar";
 import { Text } from "./Text";
 
@@ -24,7 +24,7 @@ export function TeamHeader({
   if (quiet)
     return (
       <View style={[s.wrap, s.quiet]}>
-        <AgentAvatar id="en-corto" size={36} background={colors.surface} />
+        <AgentAvatar id="en-corto" size={26} background={colors.bg} />
         <Text style={s.name} accessibilityRole="header">
           En Corto
         </Text>
@@ -43,17 +43,16 @@ export function TeamHeader({
       <View style={s.row}>
         {team.map((a) => {
           const on = a.activity !== "en-espera";
-          const center = a.id === "en-corto";
           return (
             <View
               key={a.id}
-              style={[s.slot, center && s.center, on && s.on]}
+              style={on ? undefined : s.idle}
               accessibilityLabel={agentById(a.id).name}
             >
               <AgentAvatar
                 id={a.id}
-                size={center ? 44 : 30}
-                background={on ? colors.accentSoft : colors.surface}
+                size={24}
+                background={colors.bg}
                 mood={a.activity === "propone" ? "propone" : undefined}
               />
               {a.pending > 0 ? (
@@ -65,10 +64,9 @@ export function TeamHeader({
           );
         })}
       </View>
-      <Text style={s.name}>Tu equipo</Text>
       <Text
         style={[s.line, busy && s.lineBusy]}
-        numberOfLines={2}
+        numberOfLines={1}
         accessibilityLiveRegion="polite"
       >
         {line}
@@ -80,52 +78,34 @@ export function TeamHeader({
 const s = themed(() =>
   StyleSheet.create({
     wrap: {
+      flexDirection: "row",
       alignItems: "center",
-      paddingTop: 12,
-      paddingBottom: 10,
+      gap: 12,
+      paddingVertical: 10,
       paddingHorizontal: 16,
-      gap: 2,
       borderBottomWidth: 1,
       borderBottomColor: colors.line,
-      minHeight: 44,
+      minHeight: 48,
     },
-    quiet: { flexDirection: "row", justifyContent: "center", gap: 10 },
+    quiet: { gap: 10 },
     pressed: { backgroundColor: colors.surface },
-    row: {
-      flexDirection: "row",
-      alignItems: "flex-end",
-      justifyContent: "center",
-      gap: 6,
-      marginBottom: 4,
-    },
-    slot: {
-      padding: 5,
-      borderRadius: radius.pill,
-      backgroundColor: colors.surface,
-      borderWidth: 2,
-      borderColor: colors.line,
-    },
-    center: { padding: 7 },
-    on: {
-      borderColor: colors.accentText,
-      backgroundColor: colors.accentSoft,
-      transform: [{ translateY: -4 }],
-    },
+    row: { flexDirection: "row", alignItems: "center", gap: 8 },
+    idle: { opacity: 0.35 },
     count: {
       position: "absolute",
-      top: -6,
-      right: -6,
-      minWidth: 20,
-      height: 20,
-      borderRadius: 10,
-      paddingHorizontal: 5,
+      top: -5,
+      right: -7,
+      minWidth: 16,
+      height: 16,
+      borderRadius: 8,
+      paddingHorizontal: 4,
       backgroundColor: colors.accent,
       alignItems: "center",
       justifyContent: "center",
     },
-    countText: { color: colors.accentInk, fontSize: 11, fontWeight: "700" },
-    name: { color: colors.ink, fontSize: 17, fontWeight: "700" },
-    line: { color: colors.ink3, fontSize: 13, textAlign: "center" },
-    lineBusy: { color: colors.accentText, fontWeight: "600" },
+    countText: { color: colors.accentInk, fontSize: 10, fontWeight: "700" },
+    name: { color: colors.ink, fontSize: 16, fontWeight: "700" },
+    line: { color: colors.ink3, fontSize: 13, flex: 1 },
+    lineBusy: { color: colors.ink2 },
   }),
 );
