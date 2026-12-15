@@ -82,14 +82,6 @@ export function pushEnabled(
   return withPrefDefaults(prefs)[PREF_FOR_PUSH[type]];
 }
 
-/** El cuerpo del PATCH: solo la preferencia que cambió (minProperties: 1). */
-export function prefPatch(
-  key: PushPrefKey,
-  value: boolean,
-): NotificationPreferences {
-  return { [key]: value };
-}
-
 export const ALERT_KINDS: readonly PatientAlertKind[] = [
   "payment_sent",
   "payment_failed",
@@ -174,22 +166,6 @@ export function routeForPush(data: PushData): PushRoute {
         ? { pathname: "/cobro/[id]", params: { id: data.chargeId } }
         : { pathname: "/avisos" };
   }
-}
-
-/** Ruta como texto (para comparar y para el enlace de la app). */
-export function hrefForPush(data: PushData): string {
-  const r = routeForPush(data);
-  const path = r.pathname.replace(/\[(\w+)\]/g, (_, k: string) =>
-    encodeURIComponent(r.params?.[k] ?? ""),
-  );
-  const rest = Object.entries(r.params ?? {}).filter(
-    ([k]) => !r.pathname.includes(`[${k}]`),
-  );
-  if (rest.length === 0) return path;
-  const qs = rest
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-    .join("&");
-  return `${path}?${qs}`;
 }
 
 /** Texto del banner dentro de la app cuando el aviso llega con la app abierta. */

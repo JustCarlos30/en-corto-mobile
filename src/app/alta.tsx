@@ -21,7 +21,6 @@ import {
 } from "../lib/profile";
 import { useAuth } from "../state/auth";
 import { onboarding } from "../state/onboarding";
-import { colors } from "../theme/tokens";
 import { Button, Card, ErrorBox, KV, Loading, Title, ui } from "../ui/kit";
 import { ProfileFields } from "../ui/ProfileFields";
 import { DemoBanner } from "../ui/rows";
@@ -187,5 +186,4 @@ const s = StyleSheet.create({
   wrap: { paddingTop: 12 },
   cta: { marginTop: 8, marginBottom: 8 },
   actions: { gap: 10, marginTop: 16 },
-  muted: { color: colors.ink2 },
 });
