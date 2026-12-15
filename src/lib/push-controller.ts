@@ -42,6 +42,11 @@ export interface PushControllerOptions {
    * «¡Ya cayó!». Igual que la ruta, espera a que haya sesión y navegación.
    */
   onPayment?(chargeId: string): void;
+  /**
+   * Llegó o se tocó un aviso de un paciente (`patient.alert`): la app lo suma a
+   * «Avisos» (con la app cerrada solo el push lo trae; el SSE no).
+   */
+  onAlert?(data: PushData, key: string): void;
   /** Cuánto dura el banner a la vista (ms). */
   bannerMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -95,6 +100,8 @@ export function createPushController(opts: PushControllerOptions) {
       const data = parsePushData(r.notification.request.content.data);
       if (!data || !fresh(r.notification.request.identifier)) return false;
       if (banner?.key === r.notification.request.identifier) dismiss();
+      if (data.type === "patient.alert")
+        opts.onAlert?.(data, r.notification.request.identifier);
       opened(data);
       return true;
     },
@@ -103,6 +110,8 @@ export function createPushController(opts: PushControllerOptions) {
     handleForeground(n: NotificationLike): boolean {
       const data = parsePushData(n.request.content.data);
       if (!data || !ready) return false;
+      if (data.type === "patient.alert")
+        opts.onAlert?.(data, n.request.identifier);
       if (timer !== null) clearTimer(timer);
       banner = {
         key: n.request.identifier,

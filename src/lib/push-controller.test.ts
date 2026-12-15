@@ -195,3 +195,50 @@ describe("«¡Ya cayó!» al tocar un aviso de pago", () => {
     expect(paid).toEqual(["c-9"]);
   });
 });
+
+describe("avisos de pacientes", () => {
+  const alert = {
+    type: "patient.alert",
+    chargeId: "c-1",
+    kind: "payment_sent",
+  };
+
+  it("con la app abierta: banner, «Ver aviso» y lo suma a Avisos", () => {
+    const seen: string[] = [];
+    const routes: PushRoute[] = [];
+    const push = createPushController({
+      navigate: (r) => routes.push(r),
+      onAlert: (d, key) => seen.push(`${d.chargeId}:${key}`),
+      setTimer: () => 0,
+      clearTimer: () => {},
+    });
+    push.setReady(true);
+    expect(push.handleForeground(notification("n1", alert))).toBe(true);
+    expect(push.getBanner()?.action).toBe("Ver aviso");
+    expect(seen).toEqual(["c-1:n1"]);
+    push.openBanner();
+    expect(routes).toEqual([
+      { pathname: "/cobro/[id]", params: { id: "c-1" } },
+    ]);
+  });
+
+  it("tocar el aviso con la app cerrada también lo suma", () => {
+    const seen: string[] = [];
+    const push = createPushController({
+      navigate: () => {},
+      onAlert: (_d, key) => seen.push(key),
+    });
+    push.handleResponse({ notification: notification("n2", alert) });
+    expect(seen).toEqual(["n2"]);
+  });
+
+  it("un kind nuevo del backend no rompe nada", () => {
+    const { push } = setup();
+    push.setReady(true);
+    expect(
+      push.handleForeground(
+        notification("n3", { ...alert, kind: "algo_nuevo" }),
+      ),
+    ).toBe(true);
+  });
+});

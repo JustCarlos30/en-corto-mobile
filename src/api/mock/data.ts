@@ -66,6 +66,8 @@ export interface Seed {
   memory: MemoryFact[];
   connections: Connection[];
   prefs: Required<NotificationPreferences>;
+  /** Hace cuánto (ms) le escribió cada paciente al consultorio; sin entrada, nunca. */
+  inbound: Record<string, number>;
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -301,6 +303,12 @@ export function seed(now: number): Seed {
       planCreated: true,
       chatMessage: true,
       chargeUpdated: false,
+      patientAlert: true,
+    },
+    inbound: {
+      // Luis mandó su captura a la 1:40 pm; Valeria escribió hace un rato.
+      [LUIS_PENDIENTE]: 2 * 3_600_000,
+      [patientId(10)]: 40 * 60_000,
     },
   };
 }

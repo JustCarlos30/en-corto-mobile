@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import type { Charge, Plan } from "../api/types";
+import {
+  addAlert,
+  alertText,
+  MAX_ALERTS,
+  markAllSeen,
+  needsAction,
+  pendingFromRest,
+  unreadCount,
+} from "./alerts";
+
+const T = "2026-12-14T16:00:00.000Z";
+const raw = (over: Record<string, unknown> = {}) => ({
+  id: "1",
+  at: T,
+  chargeId: "c1",
+  kind: "payment_sent",
+  ...over,
+});
+
+describe("addAlert", () => {
+  it("suma el más reciente primero y sin leer", () => {
+    let feed = addAlert([], raw());
+    feed = addAlert(feed, raw({ id: "2", kind: "patient_message" }));
+    expect(feed.map((a) => a.id)).toEqual(["2", "1"]);
+    expect(unreadCount(feed)).toBe(2);
+  });
+
+  it("ignora tipos que no conoce, sin cobro o ya vistos por id", () => {
+    expect(addAlert([], raw({ kind: "algo_nuevo" }))).toEqual([]);
+    expect(addAlert([], raw({ chargeId: undefined }))).toEqual([]);
+    const feed = addAlert([], raw());
+    expect(addAlert(feed, raw())).toBe(feed);
+  });
+
+  it("no repite el mismo aviso que llega por SSE y por push", () => {
+    const feed = addAlert([], raw());
+    const again = addAlert(
+      feed,
+      raw({ id: "push-x", at: "2026-12-14T16:00:30.000Z" }),
+    );
+    expect(again).toHaveLength(1);
+  });
+
+  it("completa el plan si el segundo aviso lo trae", () => {
+    const feed = addAlert([], raw({ kind: "move_requested" }));
+    const again = addAlert(
+      feed,
+      raw({ id: "push-x", kind: "move_requested", planId: "p9" }),
+    );
+    expect(again[0]?.planId).toBe("p9");
+  });
+
+  it("el mismo tipo mucho después sí es otro aviso", () => {
+    const feed = addAlert([], raw());
+    const later = addAlert(
+      feed,
+      raw({ id: "2", at: "2026-12-14T17:00:00.000Z" }),
+    );
+    expect(later).toHaveLength(2);
+  });
+
+  it("guarda solo los últimos", () => {
+    let feed: ReturnType<typeof addAlert> = [];
+    for (let i = 0; i < MAX_ALERTS + 5; i++)
+      feed = addAlert(feed, raw({ id: String(i), chargeId: `c${i}`, at: T }));
+    expect(feed).toHaveLength(MAX_ALERTS);
+    expect(feed[0]?.id).toBe(String(MAX_ALERTS + 4));
+  });
+});
+
+describe("estado de lectura", () => {
+  it("marca todo como visto y conserva la lista si ya estaba", () => {
+    const feed = addAlert([], raw());
+    const seen = markAllSeen(feed);
+    expect(unreadCount(seen)).toBe(0);
+    expect(markAllSeen(seen)).toBe(seen);
+  });
+});
+
+describe("textos", () => {
+  it("cada tipo tiene título y qué sigue, y los que piden acción se distinguen", () => {
+    expect(alertText("move_requested").title).toBe("Quiere cambiar su cita");
+    expect(alertText("payment_unknown").hint).toMatch(/dos veces/);
+    expect(needsAction("move_requested")).toBe(true);
+    expect(needsAction("attendance_confirmed")).toBe(false);
+    expect(needsAction("payment_sent")).toBe(false);
+  });
+});
+
+describe("pendingFromRest", () => {
+  const plan = (over: Partial<Plan>): Plan => ({
+    id: "p",
+    status: "pending",
+    source: "patient",
+    createdAt: T,
+    expiresAt: "2026-12-14T17:00:00.000Z",
+    steps: [],
+    ...over,
+  });
+  const charge = (over: Partial<Charge>): Charge => ({
+    id: "c",
+    patient: { id: null, alias: "A", phoneLast4: "0000" },
+    amountMinor: 100,
+    concept: "x",
+    appointmentAt: T,
+    status: "pending",
+    attendance: "scheduled",
+    createdAt: T,
+    ...over,
+  });
+  const now = Date.parse(T);
+
+  it("toma pedidos de pacientes vigentes y cobros en unknown", () => {
+    const r = pendingFromRest(
+      [
+        plan({ id: "a" }),
+        plan({ id: "b", source: "app" }),
+        plan({ id: "c", status: "done" }),
+        plan({ id: "d", expiresAt: "2026-12-14T15:00:00.000Z" }),
+      ],
+      [
+        charge({ id: "u", status: "unknown" }),
+        charge({ id: "v", status: "verified" }),
+        charge({ id: "w", status: "unknown", attendance: "missed" }),
+      ],
+      now,
+    );
+    expect(r.moveRequests.map((p) => p.id)).toEqual(["a"]);
+    expect(r.unknownCharges.map((c) => c.id)).toEqual(["u"]);
+  });
+});

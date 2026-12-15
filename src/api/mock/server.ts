@@ -8,6 +8,8 @@
 // webhook de pey puede marcar un pago como verificado.
 //
 // No depende de React Native para poder probarse en Node.
+
+import { alertText } from "../../lib/alerts";
 import { checkClabe } from "../../lib/clabe";
 import {
   formatDateTime,
@@ -26,6 +28,7 @@ import type {
   ErrorCode,
   Me,
   Patient,
+  PatientAlertKind,
   Plan,
   PlanStep,
   PushData,
@@ -42,6 +45,14 @@ import {
   patientId,
   seed,
 } from "./data";
+import {
+  ISO_WITH_OFFSET,
+  MESSAGE_MAX,
+  MESSAGES_PER_PLAN,
+  messageProblem,
+  moveProblem,
+  windowOpen,
+} from "./rules";
 
 export interface MockOptions {
   baseUrl: string;
@@ -57,6 +68,14 @@ export interface MockOptions {
    * cambio llega después por /events, como cuando el worker no alcanza los 4 s.
    */
   workerMs?: number;
+  /**
+   * Guion del paciente simulado: poco después de abrir la app te escribe y pide
+   * mover su cita (un plan de paciente que convive con el tuyo). Solo la app en
+   * modo demo lo activa; las pruebas lo disparan a mano.
+   */
+  patientScenario?: boolean;
+  /** Mensajes a pacientes activados en el consultorio (false → 422). */
+  messagesEnabled?: boolean;
 }
 
 /** Un push como lo mandaría el worker por Expo (DECISIONS D5). */
@@ -90,8 +109,50 @@ interface Account {
   active: boolean;
   profile: DemoProfile | null;
   draft: (Omit<SignupDraft, "clabeMasked"> & { clabe: string }) | null;
-  bank: BankStatus;
+  bank: BankState;
 }
+
+interface BankState {
+  status: BankStatus;
+  reason?: string;
+  updatedAt: string;
+  /** Cada registro nuevo cancela los temporizadores del anterior. */
+  run: number;
+}
+
+const BANK_MESSAGE: Record<BankStatus, string> = {
+  "por-registrar": "Vamos a registrar tu CLABE con el banco en unos minutos.",
+  registrando: "Estamos registrando tu CLABE con el banco.",
+  pendiente:
+    "El banco está revisando tu cuenta. Te avisamos aquí en cuanto quede activa.",
+  activa: "Tu cuenta está activa. Los cobros CoDi llegan directo a ella.",
+  rechazada:
+    "El banco rechazó la cuenta: el titular no coincide con la CLABE. Corrige los datos o vuelve a intentarlo.",
+  "pendiente-manual":
+    "Vamos a revisar tu cuenta a mano. No hace falta que hagas nada.",
+};
+
+const CODI: Partial<Record<BankStatus, "PROCESSING" | "ACTIVE" | "ERROR">> = {
+  pendiente: "PROCESSING",
+  activa: "ACTIVE",
+  rechazada: "ERROR",
+};
+
+/** Solicitud de conexión con bearer (D8): ligada a la sesión que la pidió. */
+interface OAuthRequest {
+  state: string;
+  binding: string;
+  ticket?: string;
+  sessionId: string;
+  provider: string;
+  returnTo: "web" | "app" | "app-link";
+  status: "open" | "returned" | "done";
+  expiresAt: number;
+  returnedAt?: number;
+}
+
+const COMPLETE_WINDOW_MS = 5 * 60_000;
+const OAUTH_ORIGIN = "https://app.example.test";
 
 const ACCESS_MS = 15 * 60_000;
 const REFRESH_MS = 30 * 86_400_000;
@@ -146,6 +207,11 @@ interface StepMeta {
   at?: string;
   concept?: string;
   attendance?: Charge["attendance"];
+  /** Fecha de la cita cuando el paciente pidió el cambio (para detectar que ya se movió). */
+  from?: string;
+  patientRequest?: boolean;
+  phone?: string;
+  text?: string;
 }
 type NewStep = Omit<PlanStep, "state"> & { meta?: StepMeta };
 
@@ -186,6 +252,14 @@ export function createMockServer(opts: MockOptions) {
   const workerMs = opts.workerMs ?? 0;
   const approving = new Set<string>();
   const stepMeta = new WeakMap<PlanStep, StepMeta>();
+  const oauth = new Map<string, OAuthRequest>();
+  /** Última vez que cada paciente le escribió al consultorio (ventana de 24 h). */
+  const inbound = new Map<string, number>(
+    Object.entries(db.inbound).map(([id, ago]) => [id, now() - ago]),
+  );
+  const messagesEnabled = opts.messagesEnabled ?? true;
+  let unavailable = false;
+  let scenarioArmed = opts.patientScenario === true;
 
   // ---- cuentas y sesiones -------------------------------------------------
 
@@ -199,7 +273,7 @@ export function createMockServer(opts: MockOptions) {
         active: !isNew,
         profile: isNew ? null : { ...demoProfile },
         draft: null,
-        bank: "activa",
+        bank: { status: "activa", updatedAt: iso(), run: 0 },
       };
       accounts.set(phone, a);
     }
@@ -257,7 +331,14 @@ export function createMockServer(opts: MockOptions) {
         clabeMasked: masked(p.clabe),
         holder: p.holder,
       },
-      bank: { status: a.bank },
+      bank: {
+        status: a.bank.status,
+        ...(CODI[a.bank.status] ? { codiStatus: CODI[a.bank.status] } : {}),
+        ...(a.bank.reason ? { reason: a.bank.reason } : {}),
+        updatedAt: a.bank.updatedAt,
+        message: BANK_MESSAGE[a.bank.status],
+        canRetry: a.bank.status === "rechazada",
+      },
       channel: "en-corto",
     };
   }
@@ -295,12 +376,81 @@ export function createMockServer(opts: MockOptions) {
     publish("plan.updated", { planId: p.id, status });
   }
 
+  // ---- registro de la CLABE (worker simulado) -------------------------------
+
+  /**
+   * Lo que haría el worker: por-registrar → registrando → pendiente → activa.
+   * Con `reject` el banco rechaza una vez (así se ve el reintento). Cada cambio
+   * de estado publica `bank.updated`, salvo `registrando` (el contrato no lo
+   * avisa).
+   */
+  function runBank(a: Account, reject: boolean) {
+    const run = ++a.bank.run;
+    const live = () => a.bank.run === run;
+    const set = (status: BankStatus, reason?: string) => {
+      a.bank.status = status;
+      a.bank.reason = reason;
+      a.bank.updatedAt = iso();
+      if (status !== "registrando") publish("bank.updated", { status });
+    };
+    later(2500, () => {
+      if (!live()) return;
+      a.bank.status = "registrando";
+      a.bank.updatedAt = iso();
+      later(2500, () => {
+        if (!live()) return;
+        if (reject) return set("rechazada", "INVALID_CLABE");
+        set("pendiente");
+        later(3000, () => live() && set("activa"));
+      });
+    });
+  }
+
+  // ---- avisos del paciente ---------------------------------------------------
+
+  /** `patient.alert` por SSE y push; el «mover» con plan no manda push (ya avisa plan.created). */
+  function patientAlert(
+    chargeId: string,
+    kind: PatientAlertKind,
+    planId?: string,
+  ) {
+    const data = { chargeId, kind, ...(planId ? { planId } : {}) };
+    publish("patient.alert", data);
+    if (kind === "move_requested" && planId) return;
+    const c = db.charges.find((x) => x.id === chargeId);
+    notify(
+      { type: "patient.alert", ...data },
+      alertText(kind).title,
+      c ? c.patient.alias : "Un paciente",
+    );
+  }
+
+  /** El paciente le escribe al consultorio: abre su ventana de 24 h. */
+  function patientWrites(patientId: string, agoMs = 0) {
+    inbound.set(patientId, now() - agoMs);
+  }
+
   // ---- reglas simuladas ---------------------------------------------------
+
+  function planChargeId(p: Plan): string | undefined {
+    for (const st of p.steps) {
+      const id = stepMeta.get(st)?.chargeId;
+      if (id) return id;
+    }
+    return undefined;
+  }
+
+  /** Un «mover cita» del paciente que vence o se rechaza: la cita sigue igual. */
+  function releasePatientMove(p: Plan) {
+    const chargeId = p.source === "patient" ? planChargeId(p) : undefined;
+    if (chargeId) patientAlert(chargeId, "move_released");
+  }
 
   function expirePlans() {
     for (const p of db.plans) {
       if (p.status === "pending" && new Date(p.expiresAt).getTime() <= now()) {
         setPlanStatus(p, "expired");
+        releasePatientMove(p);
       }
     }
   }
@@ -344,8 +494,17 @@ export function createMockServer(opts: MockOptions) {
     source: Plan["source"],
     missing?: NonNullable<Plan["missing"]>,
   ): Plan {
-    for (const p of db.plans)
-      if (p.status === "pending") setPlanStatus(p, "expired");
+    // Un plan nuevo solo reemplaza a los de su carril: el último de la operadora
+    // (asistente o app) o el «mover cita» del mismo paciente. Los demás siguen.
+    const chargeId = steps.find((x) => x.meta?.chargeId)?.meta?.chargeId;
+    for (const p of db.plans) {
+      if (p.status !== "pending") continue;
+      const sameLane =
+        source === "patient"
+          ? p.source === "patient" && planChargeId(p) === chargeId
+          : p.source !== "patient";
+      if (sameLane) setPlanStatus(p, "expired");
+    }
     const plan: Plan = {
       id: `plan-${++ids}`,
       status: "pending",
@@ -365,10 +524,16 @@ export function createMockServer(opts: MockOptions) {
       steps: plan.steps.length,
       expiresAt: plan.expiresAt,
     });
+    const asked =
+      source === "patient"
+        ? db.charges.find((c) => c.id === planChargeId(plan))
+        : undefined;
     notify(
       { type: "plan.created", planId: plan.id },
       "En Corto",
-      "Tienes un plan por aprobar",
+      asked
+        ? `${asked.patient.alias} quiere cambiar su cita`
+        : "Tienes un plan por aprobar",
     );
     return plan;
   }
@@ -385,8 +550,11 @@ export function createMockServer(opts: MockOptions) {
         target ??
         (/Luis Hernández/.test(step.summary) ? pendingLuis() : undefined);
       step.result = `Le escribí a ${c?.patient.alias ?? "tu paciente"}.`;
-      if (c && c.patient.id === LUIS_PENDIENTE && c.status === "pending")
+      if (c && c.patient.id === LUIS_PENDIENTE && c.status === "pending") {
+        // El paciente simulado elige cómo pagar y el banco confirma.
+        later(1500, () => patientAlert(c.id, "payment_sent"));
         later(5000, () => bankConfirms(c));
+      }
       return;
     }
     if (step.kind === "attendance") {
@@ -404,10 +572,48 @@ export function createMockServer(opts: MockOptions) {
       step.result = `Asistencia marcada: ${ATTENDANCE_DONE[value]}.`;
       return;
     }
-    if (step.kind === "move" && target && m?.at) {
+    if (step.kind === "move" && m?.at) {
+      // Al ejecutar se revisa todo de nuevo con datos frescos (D17).
+      if (m.patientRequest && target && target.appointmentAt !== m.from) {
+        step.state = "failed";
+        step.result = "⚠️ Esa cita ya no se puede mover.";
+        return;
+      }
+      const why = moveProblem(target, Date.parse(m.at), now());
+      if (why || !target) {
+        step.state = "failed";
+        step.result = `⚠️ No moví la cita: ${why ?? "esa cita no existe o no es tuya."}`;
+        return;
+      }
       target.appointmentAt = m.at;
       publish("charge.updated", { chargeId: target.id, status: target.status });
-      step.result = `Cita movida al ${formatDateTime(m.at)}.`;
+      const moved = `Cita movida al ${formatDateTime(m.at)}.`;
+      if (m.patientRequest) {
+        step.result = `${moved} Le avisé a ${target.patient.alias}.`;
+        return;
+      }
+      // La operadora la movió por su cuenta: al paciente se le avisa solo si
+      // su ventana de 24 h está abierta; si no, el paso queda `done` con aviso.
+      const id = target.patient.id;
+      step.result =
+        id && windowOpen(inbound.get(id), now())
+          ? `${moved} Le avisé a ${target.patient.alias}.`
+          : `${moved} ⚠️ No le avisé a *${target.patient.alias}*: la ventana de 24 h de WhatsApp está cerrada. Avísale tú del nuevo horario.`;
+      return;
+    }
+    if (step.kind === "message" && m?.phone) {
+      const patient = db.patients.find((p) => p.phone === m.phone);
+      const why = messageProblem(
+        patient && { ...patient, lastInboundAt: inbound.get(patient.id) },
+        now(),
+        messagesEnabled,
+      );
+      if (why || !patient) {
+        step.state = "failed";
+        step.result = `⚠️ No le escribí a ${patient ? `*${patient.alias}*` : "ese paciente"}: ${why}`;
+        return;
+      }
+      step.result = `Le escribí a ${patient.alias}.`;
       return;
     }
     if (step.kind === "chargeNew" && m?.patientId) {
@@ -432,7 +638,10 @@ export function createMockServer(opts: MockOptions) {
       db.charges.push(c);
       publish("charge.updated", { chargeId: c.id, status: c.status });
       step.result = `Cobro de ${formatMoney(c.amountMinor)} enviado a ${patient.alias}.`;
-      // Solo en la demo: el «banco» confirma el pago unos segundos después.
+      // Solo en la demo: el paciente simulado elige cómo pagar, confirma que
+      // viene y el «banco» confirma el pago unos segundos después.
+      later(2000, () => patientAlert(c.id, "payment_sent"));
+      later(5000, () => patientAlert(c.id, "attendance_confirmed"));
       later(8000, () => bankConfirms(c));
       return;
     }
@@ -790,12 +999,12 @@ export function createMockServer(opts: MockOptions) {
     if (!a.draft) return err(409, "conflict", "Primero llena tus datos.");
     a.profile = { ...a.draft };
     a.active = true;
-    a.bank = "por-registrar";
+    a.bank = { status: "por-registrar", updatedAt: iso(), run: 0 };
     for (const x of sessions.values())
       if (x.phone === s.phone && x.scope === "signup") x.scope = "operator";
-    later(4000, () => {
-      a.bank = "pendiente";
-    });
+    // La primera vez el banco rechaza (titular y CLABE no coinciden): así se
+    // ve el reintento. Con el segundo intento queda activa.
+    runBank(a, true);
     return ok(me(s));
   });
 
@@ -815,8 +1024,31 @@ export function createMockServer(opts: MockOptions) {
     const changes = v as Partial<Draft>;
     if (b.specialty === null) p.specialty = undefined;
     a.profile = { ...p, ...changes };
-    if (changes.clabe || changes.holder) a.bank = "por-registrar";
+    if (changes.clabe || changes.holder) {
+      a.bank = { status: "por-registrar", updatedAt: iso(), run: a.bank.run };
+      runBank(a, false);
+    }
     return ok(me(s));
+  });
+
+  route("POST", "/me/bank/retry", "operator", ({ session }) => {
+    const s = session as MockSession;
+    const a = account(s.phone);
+    if (a.bank.status === "rechazada") {
+      a.bank.status = "por-registrar";
+      a.bank.reason = undefined;
+      a.bank.updatedAt = iso();
+      runBank(a, false);
+      return ok(me(s), 202);
+    }
+    // En fila o en curso: 202 sin cambiar nada.
+    if (["por-registrar", "registrando", "pendiente"].includes(a.bank.status))
+      return ok(me(s), 202);
+    return err(
+      409,
+      "conflict",
+      "Esta cuenta no se puede reintentar: ya está activa o en revisión manual.",
+    );
   });
 
   route("GET", "/charges", "operator", ({ query }) => {
@@ -888,6 +1120,8 @@ export function createMockServer(opts: MockOptions) {
       const cobro = /^(?:cobrar|cita)\s+(.+)$/i.exec(text);
       const recordar = /^recordar\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
       const asistencia = /^asistencia\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
+      const mover = /^mover\s+(\S+)\s*\|\s*(\S+)$/i.exec(text);
+      const mensaje = /^mensaje\s+(\d{10})\s*\|\s*([\s\S]+)$/i.exec(text);
       if (cobro) {
         const [who = "", amount = "", when = "", concept = "Consulta"] = (
           cobro[1] ?? ""
@@ -960,6 +1194,52 @@ export function createMockServer(opts: MockOptions) {
           summary: `${c.patient.alias}: ${ATTENDANCE_DONE[value]} a su cita de las ${formatTime(c.appointmentAt)}`,
           meta: { chargeId: c.id, attendance: value },
         });
+      } else if (mover) {
+        const id = mover[1] as string;
+        const when = mover[2] as string;
+        if (!ISO_WITH_OFFSET.test(when) || Number.isNaN(Date.parse(when)))
+          return bad(
+            "la fecha debe ser AAAA-MM-DDThh:mm con zona, por ejemplo 2026-12-17T12:00:00-06:00.",
+          );
+        const c = db.charges.find((x) => x.id === id);
+        const why = moveProblem(c, Date.parse(when), now());
+        if (why) return bad(why);
+        const dup = parsed.some(
+          (x) => x.kind === "move" && x.meta?.chargeId === id,
+        );
+        if (dup) return bad("esa cita ya se mueve en este plan.");
+        const target = c as Charge;
+        const at = new Date(when).toISOString();
+        parsed.push({
+          n: parsed.length + 1,
+          kind: "move",
+          summary: `Mover la cita de ${target.patient.alias} (${formatDateTime(target.appointmentAt)}) al ${formatDateTime(at)}`,
+          meta: { chargeId: target.id, at },
+        });
+      } else if (mensaje) {
+        const phone = mensaje[1] as string;
+        const body = (mensaje[2] as string).trim();
+        if (body.length > MESSAGE_MAX)
+          return bad(`el mensaje pasa de ${MESSAGE_MAX} caracteres.`);
+        const patient = db.patients.find((p) => p.phone === phone);
+        const why = messageProblem(
+          patient && { ...patient, lastInboundAt: inbound.get(patient.id) },
+          now(),
+          messagesEnabled,
+        );
+        if (why) return bad(why);
+        const p = patient as Patient;
+        const sent = parsed.filter((x) => x.kind === "message");
+        if (sent.some((x) => x.meta?.phone === phone))
+          return bad("ya le escribes a ese paciente en este plan.");
+        if (sent.length >= MESSAGES_PER_PLAN)
+          return bad(`máximo ${MESSAGES_PER_PLAN} mensajes por plan.`);
+        parsed.push({
+          n: parsed.length + 1,
+          kind: "message",
+          summary: `Escribirle a ${p.alias}: «${body}»`,
+          meta: { phone, text: body },
+        });
       } else return bad("no lo entiendo.");
     }
     if (parsed.length === 0)
@@ -1029,6 +1309,7 @@ export function createMockServer(opts: MockOptions) {
       return err(409, "conflict", "Ese plan ya no está pendiente.");
     for (const s of p.steps) if (s.state === "pending") s.state = "skipped";
     setPlanStatus(p, "rejected");
+    releasePatientMove(p);
     return { status: 204 };
   });
 
@@ -1203,18 +1484,81 @@ export function createMockServer(opts: MockOptions) {
     ok({ available: true, items: db.connections }),
   );
 
-  route("POST", "/connections/{provider}/connect", "operator", ({ params }) => {
-    const c = db.connections.find((x) => x.provider === params.provider);
-    if (!c) return err(404, "not_found", "Esa conexión no existe.");
-    if (c.state === "active") return err(409, "conflict", "Ya está conectada.");
-    // Simula que la operadora autoriza en el navegador.
-    later(3000, () => {
+  route(
+    "POST",
+    "/connections/{provider}/connect",
+    "operator",
+    ({ params, body, session }) => {
+      const c = db.connections.find((x) => x.provider === params.provider);
+      if (!c) return err(404, "not_found", "Esa conexión no existe.");
+      const returnTo = (body as { return?: unknown } | null)?.return;
+      if (returnTo !== "web" && returnTo !== "app" && returnTo !== "app-link")
+        return err(
+          400,
+          "bad_request",
+          "Falta a dónde regresar: return debe ser web, app o app-link.",
+        );
+      if (c.state === "active")
+        return err(409, "conflict", "Ya está conectada.");
+      const req: OAuthRequest = {
+        state: token(),
+        binding: token(),
+        sessionId: (session as MockSession).id,
+        provider: c.provider,
+        returnTo,
+        status: "open",
+        expiresAt: now() + 10 * 60_000,
+      };
+      oauth.set(req.state, req);
+      return ok({
+        url: `https://accounts.example.test/mock-google?state=${req.state}`,
+        binding: req.binding,
+        expiresAt: new Date(req.expiresAt).toISOString(),
+      });
+    },
+  );
+
+  route(
+    "POST",
+    "/connections/{provider}/complete",
+    "operator",
+    ({ params, body, session }) => {
+      const c = db.connections.find((x) => x.provider === params.provider);
+      if (!c) return err(404, "not_found", "Esa conexión no existe.");
+      const b = (body ?? {}) as Record<string, unknown>;
+      const ok43 = (v: unknown): v is string =>
+        typeof v === "string" && v.length === 43;
+      if (!ok43(b.state) || !ok43(b.ticket) || !ok43(b.binding))
+        return err(
+          400,
+          "bad_request",
+          "Faltan state, ticket o binding (43 caracteres cada uno).",
+        );
+      const req = oauth.get(b.state);
+      const fresh =
+        req &&
+        req.provider === c.provider &&
+        req.sessionId === (session as MockSession).id &&
+        req.status === "returned" &&
+        req.ticket === b.ticket &&
+        req.binding === b.binding &&
+        now() - (req.returnedAt ?? 0) <= COMPLETE_WINDOW_MS &&
+        req.expiresAt + COMPLETE_WINDOW_MS > now();
+      if (!req || !fresh)
+        return err(
+          422,
+          "unprocessable",
+          "La autorización venció, ya se usó o no es de esta sesión. Vuelve a empezar.",
+        );
+      if (c.state === "active")
+        return err(409, "conflict", "Ya está conectada.");
+      req.status = "done";
       c.state = "active";
       c.account = "so•••@gmail.com";
       c.connectedAt = iso();
-    });
-    return ok({ url: "https://example.com/?en-corto-demo=google-calendar" });
-  });
+      return ok({ connection: { ...c } });
+    },
+  );
 
   route(
     "POST",
@@ -1222,7 +1566,7 @@ export function createMockServer(opts: MockOptions) {
     "operator",
     ({ params }) => {
       const c = db.connections.find((x) => x.provider === params.provider);
-      if (!c || c.state !== "active")
+      if (c?.state !== "active")
         return err(409, "conflict", "No estaba conectada.");
       c.state = "closing";
       later(1500, () => {
@@ -1299,6 +1643,11 @@ export function createMockServer(opts: MockOptions) {
     body: unknown,
     auth: string | null,
   ): Reply {
+    if (unavailable)
+      return {
+        ...err(503, "unavailable", "No disponible."),
+        headers: { "retry-after": "60" },
+      };
     const matches = routes.filter((r) => r.re.test(path));
     if (matches.length === 0) return err(404, "not_found", "No existe.");
     const r = matches.find((x) => x.method === method);
@@ -1358,6 +1707,52 @@ export function createMockServer(opts: MockOptions) {
     });
   }
 
+  /**
+   * Guion del paciente simulado (una vez, al abrir la app): Valeria te escribe y
+   * después pide mover su cita. El «mover cita» es un plan de paciente que
+   * convive con el plan pendiente de la operadora (no lo reemplaza).
+   */
+  function armScenario() {
+    if (!scenarioArmed) return;
+    scenarioArmed = false;
+    const charge = db.charges.find(
+      (c) => c.id === "c-hoy-10" && c.attendance === "scheduled",
+    );
+    if (!charge) return;
+    later(7000, () => {
+      if (charge.patient.id) patientWrites(charge.patient.id);
+      patientAlert(charge.id, "patient_message");
+    });
+    later(14000, () => patientRequestsMove(charge.id));
+  }
+
+  /** El paciente pide mover su cita (a mañana a la misma hora, si no se da otra). */
+  function patientRequestsMove(chargeId: string, at?: string): Plan | null {
+    const c = db.charges.find((x) => x.id === chargeId);
+    if (c?.attendance !== "scheduled") return null;
+    const to =
+      at ?? new Date(Date.parse(c.appointmentAt) + 86_400_000).toISOString();
+    if (c.patient.id) patientWrites(c.patient.id);
+    const plan = proposePlan(
+      [
+        {
+          n: 1,
+          kind: "move",
+          summary: `${c.patient.alias} pide mover su cita del ${formatDateTime(c.appointmentAt)} al ${formatDateTime(to)}`,
+          meta: {
+            chargeId: c.id,
+            at: to,
+            from: c.appointmentAt,
+            patientRequest: true,
+          },
+        },
+      ],
+      "patient",
+    );
+    patientAlert(c.id, "move_requested", plan.id);
+    return plan;
+  }
+
   /** GET /events como flujo text/event-stream simulado. */
   const sseFetch: SseFetch = async (url, init) => {
     if (latency) await wait(latency);
@@ -1383,6 +1778,7 @@ export function createMockServer(opts: MockOptions) {
       else for (const e of events) if (Number(e.id) > last) send(e);
     }
     subscribers.add(send);
+    armScenario();
     const close = () => {
       closed = true;
       subscribers.delete(send);
@@ -1422,6 +1818,45 @@ export function createMockServer(opts: MockOptions) {
     },
     /** Para pruebas y la demo: manda un push como el worker. */
     notify,
+    /** Demo y pruebas: el paciente pide mover su cita (plan `patient` + aviso). */
+    patientRequestsMove,
+    /** Demo y pruebas: un `patient.alert` como el del flujo de cita. */
+    patientAlert,
+    /** Demo y pruebas: el paciente le escribe al consultorio (abre su ventana de 24 h). */
+    patientWrites,
+    /**
+     * Simula a Google y el navegador: dada la `url` de `connect`, devuelve la
+     * URL de vuelta fija (`encorto://conexion?…`) para el resultado elegido.
+     */
+    authorize(
+      url: string,
+      outcome: "autorizado" | "cancelado" | "vencido",
+    ): string {
+      const state = /[?&]state=([^&]+)/.exec(url)?.[1] ?? "";
+      const req = oauth.get(state);
+      const base = {
+        web: `${OAUTH_ORIGIN}/app/#`,
+        app: "encorto://conexion?",
+        "app-link": `${OAUTH_ORIGIN}/app/conexion#`,
+      }[req?.returnTo ?? "app"];
+      const common = `proveedor=${req?.provider ?? "google-calendar"}`;
+      if (!req || outcome === "vencido") {
+        if (req) req.status = "done";
+        return `${base}conexion=vencido&${common}`;
+      }
+      if (outcome === "cancelado") {
+        req.status = "done";
+        return `${base}conexion=cancelado&${common}`;
+      }
+      req.ticket = token();
+      req.status = "returned";
+      req.returnedAt = now();
+      return `${base}conexion=autorizado&${common}&state=${req.state}&ticket=${req.ticket}`;
+    },
+    /** Demo y pruebas: cualquier ruta responde 503 `unavailable` con Retry-After. */
+    setUnavailable(value: boolean) {
+      unavailable = value;
+    },
     /** Para pruebas: invalida todos los access tokens (como si vencieran). */
     expireAccessTokens() {
       access.clear();
