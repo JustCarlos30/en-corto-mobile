@@ -1,6 +1,7 @@
 // El equipo arriba al centro del chat. Cada personaje se ve como en la landing;
 // el que está trabajando (escribiendo o con algo por aprobar) sube y lleva aro
-// lima. Tocar todo el bloque abre «Lo que ha hecho tu equipo».
+// lima. Tocar todo el bloque abre «Lo que ha hecho tu equipo». Mientras no
+// haya actividad se muestra solo En Corto.
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { agentById } from "../lib/agents";
@@ -9,7 +10,26 @@ import { colors, radius, themed } from "../theme/tokens";
 import { AgentAvatar } from "./AgentAvatar";
 import { Text } from "./Text";
 
-export function TeamHeader({ team }: { team: AgentState[] }) {
+export function TeamHeader({
+  team,
+  quiet,
+}: {
+  team: AgentState[];
+  /**
+   * Sin actividad todavía (cuenta nueva): solo En Corto, sin el equipo ni
+   * «ver lo que ha hecho» (no ha hecho nada).
+   */
+  quiet?: boolean;
+}) {
+  if (quiet)
+    return (
+      <View style={[s.wrap, s.quiet]}>
+        <AgentAvatar id="en-corto" size={36} background={colors.surface} />
+        <Text style={s.name} accessibilityRole="header">
+          En Corto
+        </Text>
+      </View>
+    );
   const line = teamStatusLine(team);
   const busy = team.some((a) => a.activity !== "en-espera");
   return (
@@ -69,6 +89,7 @@ const s = themed(() =>
       borderBottomColor: colors.line,
       minHeight: 44,
     },
+    quiet: { flexDirection: "row", justifyContent: "center", gap: 10 },
     pressed: { backgroundColor: colors.surface },
     row: {
       flexDirection: "row",

@@ -17,7 +17,6 @@ const SOURCES = {
   chevron: require("../../assets/icons/chevron.png"),
   cobros: require("../../assets/icons/cobros.png"),
   conectores: require("../../assets/icons/conectores.png"),
-  contenido: require("../../assets/icons/contenido.png"),
   drive: require("../../assets/icons/drive.png"),
   enviar: require("../../assets/icons/enviar.png"),
   equipo: require("../../assets/icons/equipo.png"),

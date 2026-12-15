@@ -19,12 +19,13 @@ import { useApi } from "../../hooks/useApi";
 import { CHAT_SHORTCUTS } from "../../lib/chat-shortcuts";
 import { formatDateTime } from "../../lib/format";
 import { teamActivity } from "../../lib/team";
+import { FIRST_CHAT_COPY } from "../../lib/welcome-copy";
 import { chatFocus } from "../../state/chat-focus";
 import { useAppEvents } from "../../state/events";
 import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
 import { Icon } from "../../ui/Icon";
-import { Empty, ErrorBox, Loading, ui } from "../../ui/kit";
+import { Button, Empty, ErrorBox, Loading, ui } from "../../ui/kit";
 import { InlinePlan } from "../../ui/PlanCard";
 import { TeamHeader } from "../../ui/TeamHeader";
 import { Text } from "../../ui/Text";
@@ -123,6 +124,18 @@ export default function Chat() {
   useAppEvents(["plan.created", "plan.updated"], () => {
     void reloadPending({ silent: true });
   });
+  // Sin pacientes (cuenta nueva) el primer paso es agregar uno.
+  const patients = useApi(
+    () => call(api.GET("/patients", { params: { query: { limit: 1 } } })),
+    [],
+  );
+  const reloadPatients = patients.reload;
+  useFocusEffect(
+    useCallback(() => {
+      void reloadPatients({ silent: true });
+    }, [reloadPatients]),
+  );
+  const noPatients = patients.data?.items.length === 0;
   const team = teamActivity(pendingPlans.data?.items ?? [], waiting);
   const pendingCount = team.reduce((n, a) => n + a.pending, 0);
 
@@ -223,7 +236,10 @@ export default function Chat() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={90}
     >
-      <TeamHeader team={team} />
+      <TeamHeader
+        team={team}
+        quiet={messages.length === 0 && pendingCount === 0 && !waiting}
+      />
       {loading ? (
         <Loading />
       ) : messages.length === 0 && error ? (
@@ -251,10 +267,25 @@ export default function Chat() {
           }
           ListEmptyComponent={
             <View style={s.emptyWrap}>
-              <Empty
-                title="Escríbele a tu equipo."
-                text="Prueba «Cobra mis citas de hoy» o «Recuerda que el anticipo siempre es de $200». Lo que propongan lo apruebas aquí mismo."
-              />
+              {noPatients ? (
+                <Empty>
+                  <Button
+                    label={FIRST_CHAT_COPY.addPatient}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/paciente/nuevo",
+                        params: { cobrar: "1" },
+                      })
+                    }
+                    style={s.emptyBtn}
+                  />
+                </Empty>
+              ) : (
+                <Empty
+                  title="Escríbele a En Corto."
+                  text="Prueba «Cobra mis citas de hoy». Lo que te proponga lo apruebas aquí mismo."
+                />
+              )}
             </View>
           }
         />
@@ -262,34 +293,43 @@ export default function Chat() {
       {error && messages.length > 0 ? (
         <Text style={s.error}>{error}</Text>
       ) : null}
-      <ScrollView
-        horizontal
-        style={s.shortcutsBar}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={s.shortcuts}
-        keyboardShouldPersistTaps="handled"
-      >
-        {CHAT_SHORTCUTS.map((c) => {
-          const label =
-            c.href === "/planes" && pendingCount > 0
-              ? `${c.label} · ${pendingCount}`
-              : c.label;
-          return (
-            <Pressable
-              key={c.label}
-              onPress={() =>
-                c.draft ? setText(c.draft) : router.push(c.href as never)
-              }
-              accessibilityRole="button"
-              accessibilityLabel={label}
-              accessibilityHint={c.draft ? "Escribe el mensaje por ti" : "Abre"}
-              style={({ pressed }) => [s.short, pressed && s.shortPressed]}
-            >
-              <Text style={s.shortText}>{label}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <View style={s.shortcutsBar}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.shortcuts}
+          keyboardShouldPersistTaps="handled"
+        >
+          {CHAT_SHORTCUTS.filter((c) => !(noPatients && c.draft)).map((c) => {
+            const label =
+              c.href === "/planes" && pendingCount > 0
+                ? `${c.label} · ${pendingCount}`
+                : c.label;
+            return (
+              <Pressable
+                key={c.label}
+                onPress={() =>
+                  c.draft ? setText(c.draft) : router.push(c.href as never)
+                }
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityHint={
+                  c.draft ? "Escribe el mensaje por ti" : "Abre"
+                }
+                style={({ pressed }) => [s.short, pressed && s.shortPressed]}
+              >
+                <Text style={s.shortText}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        {/* Se desliza: el borde se desvanece para que se note que hay más. */}
+        <View style={s.fade} pointerEvents="none">
+          {[0.2, 0.45, 0.7, 0.92].map((o) => (
+            <View key={o} style={[s.fadeStep, { opacity: o }]} />
+          ))}
+        </View>
+      </View>
       <View style={s.composer}>
         <TextInput
           value={text}
@@ -326,7 +366,16 @@ export default function Chat() {
 const s = themed(() =>
   StyleSheet.create({
     shortcutsBar: { flexGrow: 0, flexShrink: 0 },
-    shortcuts: { gap: 8, paddingHorizontal: 12, paddingTop: 8 },
+    shortcuts: { gap: 8, paddingLeft: 12, paddingRight: 40, paddingTop: 8 },
+    fade: {
+      position: "absolute",
+      right: 0,
+      top: 0,
+      bottom: 0,
+      width: 32,
+      flexDirection: "row",
+    },
+    fadeStep: { flex: 1, backgroundColor: colors.bg },
     short: {
       minHeight: 40,
       justifyContent: "center",
@@ -365,6 +414,7 @@ const s = themed(() =>
     planLinkText: { color: colors.accentText, fontWeight: "700", fontSize: 15 },
     typing: { color: colors.ink3, fontSize: 13, paddingVertical: 6 },
     emptyWrap: { transform: [{ scaleY: -1 }] },
+    emptyBtn: { marginTop: 10, alignSelf: "flex-start" },
     error: {
       color: colors.danger,
       fontSize: 13,

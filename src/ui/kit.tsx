@@ -207,7 +207,7 @@ export function Empty({
   mascot = true,
   children,
 }: {
-  title: string;
+  title?: string;
   text?: string;
   /** La nube de En Corto acompaña los estados vacíos. */
   mascot?: boolean;
@@ -216,7 +216,7 @@ export function Empty({
   return (
     <View style={s.empty}>
       {mascot ? <AgentAvatar id="en-corto" size={56} /> : null}
-      <Text style={s.emptyTitle}>{title}</Text>
+      {title ? <Text style={s.emptyTitle}>{title}</Text> : null}
       {text ? <Text style={s.emptyText}>{text}</Text> : null}
       {children}
     </View>
@@ -424,13 +424,9 @@ const s = themed(() =>
     center: { paddingVertical: 48, alignItems: "center", gap: 10 },
     centerText: { color: colors.ink2, fontSize: 15 },
     empty: {
-      borderColor: colors.line,
-      borderWidth: 1,
-      borderStyle: "dashed",
-      borderRadius: radius.surface,
       paddingVertical: 28,
-      paddingHorizontal: 20,
-      gap: 6,
+      paddingHorizontal: 4,
+      gap: 8,
     },
     emptyTitle: { color: colors.ink, fontSize: 17, fontWeight: "600" },
     emptyText: { color: colors.ink2, fontSize: 15, lineHeight: 22 },
