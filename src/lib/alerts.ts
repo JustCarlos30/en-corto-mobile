@@ -59,7 +59,7 @@ const TEXT: Record<PatientAlertKind, AlertText> = {
   },
   patient_unreachable: {
     title: "No pude escribirle",
-    hint: "No te ha escrito en las últimas 24 horas. Pídele que mande un mensaje al WhatsApp del negocio.",
+    hint: "El mensaje no le llegó. Revisa su WhatsApp y, si hace falta, escríbele tú.",
     tone: "bad",
   },
   attendance_confirmed: {

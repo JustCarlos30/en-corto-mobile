@@ -13,6 +13,7 @@ const settled: AccountSignals = {
   today: 0,
   calendar: true,
   bank: "activa",
+  clientChannel: "template",
 };
 
 const base = {

@@ -12,6 +12,7 @@ export type Session = S["Session"];
 export type SignupInput = S["SignupInput"];
 export type SignupDraft = S["SignupDraft"];
 export type Me = S["Me"];
+export type ClientChannel = NonNullable<Me["clientChannel"]>;
 export type BankInfo = NonNullable<Me["bank"]>;
 export type BankStatus = BankInfo["status"];
 export type PushData = S["PushData"];

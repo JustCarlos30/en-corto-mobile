@@ -137,7 +137,7 @@ describe("patient_unreachable", () => {
     const t = alertText("patient_unreachable", "Ana");
     expect(t.title).toBe("No pude escribirle a Ana");
     expect(t.hint).toBe(
-      "No te ha escrito en las últimas 24 horas. Pídele que mande un mensaje al WhatsApp del negocio.",
+      "El mensaje no le llegó. Revisa su WhatsApp y, si hace falta, escríbele tú.",
     );
     expect(alertText("patient_unreachable").title).toBe("No pude escribirle");
   });
