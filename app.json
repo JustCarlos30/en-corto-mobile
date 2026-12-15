@@ -49,6 +49,17 @@
             "backgroundColor": "#0e0f0c"
           }
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "En Corto usa el micrófono para dictarle a tu equipo.",
+          "speechRecognitionPermission": "En Corto convierte tu voz en texto para que revises el mensaje antes de mandarlo.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
+          ]
+        }
       ]
     ],
     "scheme": "encorto"
