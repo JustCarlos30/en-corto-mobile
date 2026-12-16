@@ -29,6 +29,7 @@ import { useAccountSignals } from "../../hooks/useAccountSignals";
 import { useApi } from "../../hooks/useApi";
 import { activeAgents } from "../../lib/active-agent";
 import { agentById } from "../../lib/agents";
+import { chatEvent, chatSpeaker } from "../../lib/chat-blocks";
 import {
   awaitingReply,
   isLocal,
@@ -73,6 +74,7 @@ import { loadReactions, react, useReactions } from "../../state/reactions";
 import { setAnswering, teamLive } from "../../state/team-live";
 import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
+import { AgentBadge } from "../../ui/AgentBadge";
 import { ChargeNotice } from "../../ui/ChargeBlockedNotice";
 import { Dictate } from "../../ui/Dictate";
 import { FirstStepsCard } from "../../ui/FirstStepsCard";
@@ -154,6 +156,8 @@ function Bubble({
   onRetry: () => void;
 }) {
   const own = m.role === "operadora";
+  const speaker = chatSpeaker(m);
+  const event = chatEvent(m);
   const sendFailed = !!m.sendFailed;
   const failed = sendFailed || m.status === "failed";
   const state =
@@ -177,24 +181,46 @@ function Bubble({
       <Pressable
         onLongPress={onLongPress}
         delayLongPress={350}
-        style={[s.bubble, own ? s.out : s.in, failed && s.outFailed]}
+        style={[
+          s.bubble,
+          own ? s.out : s.in,
+          event && s.event,
+          failed && s.outFailed,
+        ]}
         accessible
         accessibilityRole="text"
-        accessibilityLabel={`${own ? "Tú" : "Tu equipo"}: ${m.text}. ${meta}${failed ? `. ${failLine}` : ""}${reactionLabel ? `. ${reactionLabel}` : ""}`}
+        accessibilityLabel={`${own ? "Tú" : speaker ? agentById(speaker).name : "Tu equipo"}: ${event ? event.text : m.text}. ${meta}${failed ? `. ${failLine}` : ""}${reactionLabel ? `. ${reactionLabel}` : ""}`}
         accessibilityHint="Mantén presionado para reaccionar"
         accessibilityActions={[{ name: "longpress", label: "Reaccionar" }]}
         onAccessibilityAction={onLongPress}
       >
-        {own ? null : <AgentTag id="en-corto" background={colors.surface} />}
-        {own ? (
-          <Text style={[s.text, s.textOut]}>{m.text}</Text>
+        {event ? (
+          // Un hecho del equipo (cita agendada, sin confirmar, pago): bloque
+          // con quién lo firma y la hora en la misma línea.
+          <>
+            <View style={s.eventHead}>
+              <AgentBadge id={event.agent} size={24} />
+              <Text style={s.eventWho}>{agentById(event.agent).name}</Text>
+              <Text style={s.eventAt}>{meta}</Text>
+            </View>
+            <Text style={s.eventText}>{event.text}</Text>
+          </>
         ) : (
-          <MessageBlocks
-            text={messageText(m.text, !!m.planId)}
-            textStyle={s.text}
-          />
+          <>
+            {speaker ? (
+              <AgentTag id={speaker} background={colors.surface} />
+            ) : null}
+            {own ? (
+              <Text style={[s.text, s.textOut]}>{m.text}</Text>
+            ) : (
+              <MessageBlocks
+                text={messageText(m.text, !!m.planId)}
+                textStyle={s.text}
+              />
+            )}
+            <Text style={[s.meta, own && s.metaOut]}>{meta}</Text>
+          </>
         )}
-        <Text style={[s.meta, own && s.metaOut]}>{meta}</Text>
       </Pressable>
 
       {reactionMine || team ? (
@@ -839,6 +865,21 @@ const s = themed(() =>
       alignSelf: "flex-start",
       backgroundColor: colors.surface,
     },
+    // Un hecho del equipo: caja plana con borde fino, a todo el ancho.
+    event: {
+      alignSelf: "stretch",
+      maxWidth: "100%",
+      backgroundColor: colors.surface2,
+      borderColor: colors.line,
+      borderWidth: 1,
+      borderRadius: 8,
+      paddingVertical: 10,
+      gap: 6,
+    },
+    eventHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+    eventWho: { color: colors.ink2, fontSize: 12, fontWeight: "600", flex: 1 },
+    eventAt: { color: colors.ink3, fontSize: 12 },
+    eventText: { color: colors.ink, fontSize: 15, lineHeight: 21 },
     text: { color: colors.ink, fontSize: 16, lineHeight: 22 },
     textOut: { color: colors.ink },
     meta: { color: colors.ink3, fontSize: 12, alignSelf: "flex-end" },
