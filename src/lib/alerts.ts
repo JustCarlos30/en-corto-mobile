@@ -50,9 +50,9 @@ const TEXT: Record<PatientAlertKind, AlertText> = {
     tone: "bad",
   },
   payment_unknown: {
-    title: "No sé si el cobro llegó",
-    hint: "No lo repitas hasta revisarlo: podrías cobrar dos veces.",
-    tone: "bad",
+    title: "Confirmando con el banco",
+    hint: "Si tu cliente paga, te aviso. Si no, vence solo en unos minutos; no lo repitas mientras tanto.",
+    tone: "wait",
   },
   patient_message: {
     title: "Te escribió",

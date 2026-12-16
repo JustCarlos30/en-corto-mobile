@@ -14,7 +14,7 @@ const CHIP: Partial<Record<FeedItem["kind"], string>> = {
   "charge-expired": "Vencido",
   "charge-rejected": "Rechazado",
   "charge-cancelled": "Cancelado",
-  "charge-unknown": "Por confirmar",
+  "charge-unknown": "Confirmando",
   "move-request": "Por aprobar",
 };
 

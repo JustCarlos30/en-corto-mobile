@@ -88,7 +88,9 @@ describe("estado de lectura", () => {
 describe("textos", () => {
   it("cada tipo tiene título y qué sigue, y los que piden acción se distinguen", () => {
     expect(alertText("move_requested").title).toBe("Quiere cambiar su cita");
-    expect(alertText("payment_unknown").hint).toMatch(/dos veces/);
+    expect(alertText("payment_unknown").title).toBe("Confirmando con el banco");
+    expect(alertText("payment_unknown").hint).toMatch(/no lo repitas/);
+    expect(alertText("payment_unknown").tone).toBe("wait");
     expect(needsAction("move_requested")).toBe(true);
     expect(needsAction("attendance_confirmed")).toBe(false);
     expect(needsAction("payment_sent")).toBe(false);

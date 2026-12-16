@@ -77,6 +77,7 @@ import { Icon } from "../../ui/Icon";
 import { KeyboardScreen } from "../../ui/KeyboardScreen";
 import { Button, ErrorBox, Loading, ui } from "../../ui/kit";
 import { LiveAgent } from "../../ui/LiveAgent";
+import { MessageBlocks } from "../../ui/MessageBlocks";
 import { NATIVE_DRIVER, useReducedMotion } from "../../ui/motion";
 import { InlinePlan } from "../../ui/PlanCard";
 import { TeamHeader } from "../../ui/TeamHeader";
@@ -182,9 +183,14 @@ function Bubble({
         onAccessibilityAction={onLongPress}
       >
         {own ? null : <AgentTag id="en-corto" background={colors.surface} />}
-        <Text style={[s.text, own && s.textOut]}>
-          {own ? m.text : messageText(m.text, !!m.planId)}
-        </Text>
+        {own ? (
+          <Text style={[s.text, s.textOut]}>{m.text}</Text>
+        ) : (
+          <MessageBlocks
+            text={messageText(m.text, !!m.planId)}
+            textStyle={s.text}
+          />
+        )}
         <Text style={[s.meta, own && s.metaOut]}>{meta}</Text>
       </Pressable>
 

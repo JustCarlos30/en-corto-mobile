@@ -52,8 +52,8 @@ const CHARGE: Partial<
   },
   unknown: {
     kind: "charge-unknown",
-    title: "No sé si el cobro llegó",
-    tone: "bad",
+    title: "Confirmando con el banco",
+    tone: "wait",
   },
 };
 
