@@ -92,6 +92,7 @@ export const ALERT_KINDS: readonly PatientAlertKind[] = [
   "attendance_confirmed",
   "patient_unreachable",
   "payment_unanswered",
+  "appointment_unconfirmed",
 ];
 
 const TYPES = new Set<string>(Object.keys(PREF_FOR_PUSH));

@@ -26,6 +26,20 @@ describe("PushData", () => {
     });
   });
 
+  it("un patient.alert appointment_unconfirmed abre su cobro", () => {
+    expect(
+      parsePushData({
+        type: "patient.alert",
+        chargeId: "c-9",
+        kind: "appointment_unconfirmed",
+      }),
+    ).toEqual({
+      type: "patient.alert",
+      chargeId: "c-9",
+      kind: "appointment_unconfirmed",
+    });
+  });
+
   it("ignora tipos desconocidos, datos sin su id y ids raros", () => {
     expect(parsePushData(undefined)).toBeNull();
     expect(parsePushData({ chargeId: "c-1" })).toBeNull();

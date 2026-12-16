@@ -293,6 +293,9 @@ export function createMockServer(opts: MockOptions) {
   const messagesEnabled = opts.messagesEnabled ?? true;
   let unavailable = false;
   let scenarioArmed = opts.patientScenario === true;
+  // D30: avisar de citas sin confirmar N horas antes (0 = apagado). Como la
+  // pregunta del equipo ya se contestó que sí, la demo arranca en 2.
+  let unconfirmedAlertHours: 0 | 1 | 2 | 3 = 2;
 
   // ---- cuentas y sesiones -------------------------------------------------
 
@@ -375,6 +378,7 @@ export function createMockServer(opts: MockOptions) {
       },
       channel: "en-corto",
       clientChannel: opts.clientChannel ?? "template",
+      unconfirmedAlertHours,
     };
   }
 
@@ -448,8 +452,9 @@ export function createMockServer(opts: MockOptions) {
     chargeId: string,
     kind: PatientAlertKind,
     planId?: string,
+    extra: { alias?: string; appointmentAt?: string } = {},
   ) {
-    const data = { chargeId, kind, ...(planId ? { planId } : {}) };
+    const data = { chargeId, kind, ...(planId ? { planId } : {}), ...extra };
     publish("patient.alert", data);
     if (kind === "move_requested" && planId) return;
     const c = db.charges.find((x) => x.id === chargeId);
@@ -1441,9 +1446,22 @@ export function createMockServer(opts: MockOptions) {
 
   route("PATCH", "/me", "operator", ({ session, body }) => {
     const s = session as MockSession;
-    const b = (body ?? {}) as Record<string, unknown>;
+    const b = { ...((body ?? {}) as Record<string, unknown>) };
     if (Object.keys(b).length === 0)
       return err(422, "unprocessable", "No hay cambios.");
+    if ("unconfirmedAlertHours" in b) {
+      const h = b.unconfirmedAlertHours;
+      if (h !== 0 && h !== 1 && h !== 2 && h !== 3)
+        return err(
+          422,
+          "unprocessable",
+          "El aviso de citas sin confirmar es 0 (apagado), 1, 2 o 3 horas antes.",
+        );
+      unconfirmedAlertHours = h;
+      delete b.unconfirmedAlertHours;
+      // Solo el aviso: no reescribe el perfil.
+      if (Object.keys(b).length === 0) return ok(me(s));
+    }
     const v = validateProfile(b, true);
     if (isReply(v)) return v;
     const a = account(s.phone);
@@ -2224,6 +2242,35 @@ export function createMockServer(opts: MockOptions) {
       const luis = pendingLuis();
       if (luis && luis.status === "pending")
         patientAlert(luis.id, "payment_unanswered");
+    });
+    // D30: una invitación sin contestar a unas horas de la cita; el equipo
+    // avisa (alerta + mensaje en el chat sin segundo push) si ella lo dejó prendido.
+    later(28_000, () => {
+      const c = db.charges.find((x) => x.id === "c-sin-confirmar");
+      if (c) unconfirmedAppointment(c);
+    });
+  }
+
+  /** Lo que hace el worker con una cita sin confirmar (D30), si el aviso está prendido. */
+  function unconfirmedAppointment(c: Charge) {
+    if (unconfirmedAlertHours === 0 || c.status !== "offered") return;
+    patientAlert(c.id, "appointment_unconfirmed", undefined, {
+      alias: c.patient.alias,
+      appointmentAt: c.appointmentAt,
+    });
+    const msg: ChatMessage = {
+      id: `m${++ids}`,
+      role: "asistente",
+      channel: "app",
+      text: `⏰ ${c.patient.alias} no ha confirmado su cita de mañana a las ${formatTime(c.appointmentAt)}. Le mandé un recordatorio por WhatsApp para que confirme.\n¿Le recuerdo, liberas el espacio o la dejas así? Respóndeme «recuérdale», «libera el espacio» o «déjala así».`,
+      at: iso(),
+    };
+    db.chat.unshift(msg);
+    // `push: false`: el aviso de arriba ya mandó su push; este no manda otro.
+    publish("chat.message", {
+      messageId: msg.id,
+      role: "asistente",
+      push: false,
     });
   }
 
