@@ -126,7 +126,11 @@ function stepTask(plan: Plan, st: PlanStep): HistoryTask {
   }
   const badge = stepBadge(st);
   const status: HistoryStatus =
-    st.state === "failed" ? "failed" : st.state === "skipped" ? "off" : "done";
+    st.state === "failed"
+      ? "failed"
+      : st.state === "skipped" || badge.tone === "off"
+        ? "off"
+        : "done";
   return { ...base, result, status, label: badge.label };
 }
 

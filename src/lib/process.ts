@@ -10,11 +10,13 @@ import { stepBadge } from "./plans";
  * - `wait`: espera el «sí» de la operadora.
  * - `live`: ya salió y sigue en curso (mandado y esperando al banco, programado,
  *   o el worker lo está ejecutando).
- * - `ok`: hecho. · `bad`: no se hizo. · `off`: omitido, rechazado o vencido.
+ * - `ok`: hecho (o el cobro ya se pagó, confirmó o asistió). · `bad`: no se
+ *   hizo. · `off`: omitido, rechazado o vencido (o el cobro se canceló, venció
+ *   o no asistió).
  */
 export type StepTone = "wait" | "live" | "ok" | "bad" | "off";
 
-type Step = Pick<PlanStep, "kind" | "state" | "result">;
+type Step = Pick<PlanStep, "kind" | "state" | "result" | "chargeState">;
 
 /** Con `running`, el plan ya se aprobó y el worker va paso por paso. */
 export function stepTone(
@@ -28,7 +30,12 @@ export function stepTone(
     if (running) return "live";
     return planStatus === "pending" ? "wait" : "off";
   }
-  return stepBadge(step).tone === "wait" ? "live" : "ok";
+  // `wait` ya hecho = mandado y esperando al banco; `off` = el cobro se
+  // canceló, venció o no asistió.
+  const tone = stepBadge(step).tone;
+  if (tone === "wait") return "live";
+  if (tone === "off") return "off";
+  return "ok";
 }
 
 /** En qué va un paso, en palabras; vacío cuando «hecho» ya lo dice la marca. */

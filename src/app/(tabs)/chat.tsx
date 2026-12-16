@@ -51,7 +51,7 @@ import {
   showInMenu,
 } from "../../lib/first-steps";
 import { formatDateTime } from "../../lib/format";
-import { messageText } from "../../lib/plans";
+import { messageText, planTouchedByCharge } from "../../lib/plans";
 import {
   REACTION_ICON,
   REACTIONS,
@@ -73,7 +73,7 @@ import { loadReactions, react, useReactions } from "../../state/reactions";
 import { setAnswering, teamLive } from "../../state/team-live";
 import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
-import { ChargeBlockedNotice } from "../../ui/ChargeBlockedNotice";
+import { ChargeNotice } from "../../ui/ChargeBlockedNotice";
 import { Dictate } from "../../ui/Dictate";
 import { FirstStepsCard } from "../../ui/FirstStepsCard";
 import { Icon } from "../../ui/Icon";
@@ -384,6 +384,13 @@ export default function Chat() {
   useAppEvents(["plan.created", "plan.updated"], () => {
     void reloadPlans({ silent: true });
   });
+  // Un pago no publica `plan.updated`; el `chargeState` de sus pasos sí cambia.
+  useAppEvents(["charge.updated", "payment.verified"], (e) => {
+    if (e.type === "reset") return;
+    const { chargeId } = e.data as { chargeId?: string };
+    if ((plans.data?.items ?? []).some((p) => planTouchedByCharge(p, chargeId)))
+      void reloadPlans({ silent: true });
+  });
   const planById = useMemo(
     () =>
       new Map<string, Plan>((plans.data?.items ?? []).map((p) => [p.id, p])),
@@ -658,7 +665,10 @@ export default function Chat() {
   return (
     <KeyboardScreen style={ui.page}>
       <TeamHeader agents={agents} hop={hop} />
-      {account.signals.canCharge === false ? <ChargeBlockedNotice /> : null}
+      <ChargeNotice
+        bank={account.signals.bank}
+        canCharge={account.signals.canCharge}
+      />
       {cardView !== "hidden" ? (
         <FirstStepsCard
           list={steps}

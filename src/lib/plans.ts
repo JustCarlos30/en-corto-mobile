@@ -1,6 +1,6 @@
 // Selección de pasos de un plan para aprobar. La app solo arma el cuerpo de
 // POST /plans/{id}/approve; quien decide y ejecuta es el backend.
-import type { Plan } from "../api/types";
+import type { Plan, PlanStep } from "../api/types";
 
 /** Pasos que todavía se pueden aprobar (los demás ya se hicieron o fallaron). */
 export function selectableSteps(plan: Plan): number[] {
@@ -182,20 +182,57 @@ export interface StepBadge {
   tone: "ok" | "wait" | "off" | "bad";
 }
 
+/** En qué va hoy el cobro de un paso `done` (D37); lo escribe el servidor. */
+export type ChargeState = NonNullable<PlanStep["chargeState"]>;
+
+const CHARGE_TONE: Record<ChargeState["status"], StepBadge["tone"]> = {
+  waiting: "wait",
+  paid: "ok",
+  confirmed: "ok",
+  attended: "ok",
+  missed: "off",
+  cancelled: "off",
+  expired: "off",
+};
+
 export function stepBadge(step: {
   kind: string;
   state: string;
   result?: string;
+  chargeState?: ChargeState;
 }): StepBadge {
   if (step.state === "pending") return { label: "Por aprobar", tone: "wait" };
   if (step.state === "failed") return { label: "No se hizo", tone: "bad" };
   if (step.state === "skipped") return { label: "Omitido", tone: "off" };
+  // Servidor con D37: la etiqueta y el estado salen del cobro tal como va hoy.
+  const cs = step.chargeState;
+  if (cs?.label.trim())
+    return { label: cs.label.trim(), tone: CHARGE_TONE[cs.status] ?? "wait" };
   const scheduled = /^Programado para (\d{1,2}:\d{2})/.exec(step.result ?? "");
   if (scheduled)
     return { label: `Programado para ${scheduled[1]}`, tone: "wait" };
+  // Servidor anterior (sin `chargeState`): un cobro hecho todavía no es un pago.
   if (step.kind === "charge" || step.kind === "chargeNew")
     return { label: "Mandado, esperando al banco", tone: "wait" };
   return { label: "Hecho", tone: "ok" };
+}
+
+/**
+ * ¿Hay que volver a pedir este plan con un `charge.updated` o
+ * `payment.verified`? Un pago no publica `plan.updated`, pero cambia el
+ * `chargeState` de sus pasos. Solo si un paso de cobro hecho es de ese cobro
+ * (o, si el evento no trae `chargeId`, si tiene algún paso de cobro hecho).
+ */
+export function planTouchedByCharge(
+  plan: Pick<Plan, "steps">,
+  chargeId: string | undefined,
+): boolean {
+  return plan.steps.some(
+    (st) =>
+      (st.kind === "charge" || st.kind === "chargeNew") &&
+      st.state === "done" &&
+      (chargeId === undefined || st.chargeState?.chargeId === chargeId),
+  );
 }
 
 /** Por qué un plan ya no está por aprobar, sin confundir vencido con reemplazado. */
