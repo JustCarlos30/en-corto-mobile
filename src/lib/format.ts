@@ -93,7 +93,7 @@ const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
   offered: { label: "Ofrecido", tone: "wait" },
   sending: { label: "Enviando", tone: "wait" },
   draft: { label: "Sin cobrar", tone: "off" },
-  unknown: { label: "Por confirmar", tone: "wait" },
+  unknown: { label: "Confirmando", tone: "wait" },
   expired: { label: "Vencido", tone: "bad" },
   rejected: { label: "Rechazado", tone: "bad" },
   cancelled: { label: "Cancelado", tone: "off" },

@@ -141,18 +141,19 @@ function ChargeToReview({ charge }: { charge: Charge }) {
   return (
     <Card
       onPress={() => router.push(`/cobro/${charge.id}`)}
-      label={`${charge.patient.alias}: no sé si el cobro llegó`}
+      label={`${charge.patient.alias}: confirmando con el banco`}
       style={s.row}
     >
       <View style={s.rowHead}>
-        <Text style={s.title}>No sé si el cobro llegó</Text>
-        <Chip label="Por revisar" tone="bad" />
+        <Text style={s.title}>Confirmando con el banco</Text>
+        <Chip label="Confirmando" tone="wait" />
       </View>
       <Text style={ui.ink}>
         {charge.patient.alias} · cita {formatDateTime(charge.appointmentAt)}
       </Text>
       <Text style={ui.ink2}>
-        No lo repitas hasta revisarlo: podrías cobrar dos veces.
+        Si tu cliente paga, te aviso. Si no, vence solo en unos minutos; no lo
+        repitas mientras tanto.
       </Text>
     </Card>
   );
