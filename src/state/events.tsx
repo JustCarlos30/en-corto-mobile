@@ -12,7 +12,8 @@ import {
 } from "react";
 import { AppState } from "react-native";
 import { EVENTS_URL, session, sseFetch } from "../api/client";
-import { type EventStream, type SseStatus, startEventStream } from "../api/sse";
+import { createLiveEvents } from "../api/live-events";
+import type { SseStatus } from "../api/sse";
 import type { AppEvent, AppEventType } from "../api/types";
 
 type Listener = (event: AppEvent | { type: "reset" }) => void;
@@ -37,40 +38,27 @@ export function EventsProvider({
 
   useEffect(() => {
     if (!enabled) return;
-    let stream: EventStream | null = null;
-    const emit: Listener = (e) => {
-      for (const l of listeners.current) l(e);
-    };
-    const start = () => {
-      stream?.stop();
-      stream = startEventStream({
-        url: EVENTS_URL,
-        fetch: sseFetch,
-        lastEventId: lastId.current,
-        getToken: () => session.getAccessToken().catch(() => null),
-        onUnauthorized: () => session.refresh().catch(() => false),
-        onEvent: (e) => {
-          lastId.current = e.id;
-          emit(e);
-        },
-        onReset: () => emit({ type: "reset" }),
-        onStatus: setStatus,
-      });
-    };
-    const stop = () => {
-      if (stream) lastId.current = stream.lastEventId();
-      stream?.stop();
-      stream = null;
-    };
-    start();
-    // En segundo plano se cierra (el push avisa); al volver se reanuda con el cursor.
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") start();
-      else if (s === "background") stop();
+    const live = createLiveEvents({
+      url: EVENTS_URL,
+      fetch: sseFetch,
+      lastEventId: lastId.current,
+      getToken: () => session.getAccessToken().catch(() => null),
+      onUnauthorized: () => session.refresh().catch(() => false),
+      onEvent: (e) => {
+        for (const l of listeners.current) l(e);
+      },
+      onReset: () => {
+        for (const l of listeners.current) l({ type: "reset" });
+      },
+      onStatus: setStatus,
     });
+    // En segundo plano se cierra (el push avisa); al volver al frente se
+    // reconecta ya, con el cursor (src/api/live-events.ts).
+    const sub = AppState.addEventListener("change", (s) => live.appState(s));
     return () => {
       sub.remove();
-      stop();
+      lastId.current = live.lastEventId();
+      live.stop();
     };
   }, [enabled]);
 

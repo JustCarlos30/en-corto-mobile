@@ -1,5 +1,6 @@
 // Chat con tu equipo: la casa de la app. La respuesta no llega en la respuesta
-// HTTP: llega como evento `chat.message` y se recarga el historial.
+// HTTP: llega como evento `chat.message` y se recarga el historial; si el
+// evento no llega, mientras espera se vuelve a pedir cada 4 s (lib/reply-poll.ts).
 //
 // - Lo que ella manda se pinta al instante (con su clientId) y se cambia por
 //   el del servidor cuando llega; el orden sale de lib/chat-order.ts.
@@ -58,6 +59,7 @@ import {
   type TeamReaction,
   teamReaction,
 } from "../../lib/reactions";
+import { startReplyPoll } from "../../lib/reply-poll";
 import { useVocab } from "../../state/business";
 import { chatFocus } from "../../state/chat-focus";
 import { useAppEvents } from "../../state/events";
@@ -456,6 +458,13 @@ export default function Chat() {
 
   const agents = activeAgents({ pendingPlans, waiting, justPaid });
 
+  // Si el evento `chat.message` no llega (flujo SSE mudo), se pide el
+  // historial cada 4 s mientras espera; al llegar la respuesta, `waiting` se
+  // apaga y se detiene (lib/reply-poll.ts). mergeMessages evita duplicados.
+  const waitingRef = useRef(waiting);
+  waitingRef.current = waiting;
+  const loadLatestRef = useRef<() => Promise<void>>(async () => {});
+
   const loadLatest = useCallback(async () => {
     try {
       const page = await call(
@@ -470,6 +479,16 @@ export default function Chat() {
       setLoading(false);
     }
   }, [echoes]);
+  loadLatestRef.current = loadLatest;
+
+  useEffect(() => {
+    if (sentAt === null) return;
+    return startReplyPoll({
+      load: () => loadLatestRef.current(),
+      waiting: () => waitingRef.current,
+      until: sentAt + REPLY_PATIENCE_MS,
+    });
+  }, [sentAt]);
 
   // Con el chat a la vista, el aviso de un mensaje nuevo no se repite como banner.
   useFocusEffect(

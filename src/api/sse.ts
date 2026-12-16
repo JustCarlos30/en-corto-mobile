@@ -6,6 +6,10 @@
 // - `event: reset` → el cursor venció: avisa para recargar por REST.
 // - El servidor corta a los 10 min y manda `: ping` cada 25 s: al terminar el
 //   flujo se reconecta; ante errores, con espera creciente.
+// - Vigilante: un flujo que sigue «abierto» pero ya no trae nada (emuladores
+//   Android, redes móviles, proxies) no da error ni se cierra. Si en 2.5 pings
+//   no llega ni un byte, se corta y se reconecta con Last-Event-ID.
+// - `reconnect()` corta y vuelve a conectar ya (al volver la app al frente).
 // - 401 → pide una rotación de tokens; si no hay sesión, se detiene.
 //
 // No depende de React Native para poder probarse en Node.
@@ -43,7 +47,14 @@ export interface SseOptions {
   /** Espera antes del intento n (1, 2, …) tras un error. */
   backoff?: (attempt: number) => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** Sin ningún byte (ping incluido) en este tiempo, se corta y se reconecta. */
+  idleTimeoutMs?: number;
 }
+
+/** Cada cuánto manda el servidor `: ping` (apps/api/src/http/v1/routes/events.ts). */
+export const SERVER_PING_MS = 25_000;
+/** 2.5 pings sin nada: el flujo está mudo aunque parezca abierto. */
+export const IDLE_TIMEOUT_MS = Math.round(SERVER_PING_MS * 2.5);
 
 export const defaultBackoff = (attempt: number): number =>
   Math.min(30_000, 1000 * 2 ** Math.min(attempt - 1, 5));
@@ -120,11 +131,16 @@ export function startEventStream(opts: SseOptions) {
   const controller = new AbortController();
   const backoff = opts.backoff ?? defaultBackoff;
   const sleep = opts.sleep ?? abortableSleep;
+  const idleMs = opts.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
   let lastEventId = opts.lastEventId;
   let retryMs = 1000;
   let stopped = false;
+  /** La conexión (o la espera) en curso: abortarla corta solo ese intento. */
+  let attempt = new AbortController();
+  let reconnectNow = false;
 
   const status = (s: SseStatus) => opts.onStatus?.(s);
+  controller.signal.addEventListener("abort", () => attempt.abort());
 
   function handle(raw: RawSseEvent) {
     if (raw.retry !== undefined) retryMs = raw.retry;
@@ -147,20 +163,46 @@ export function startEventStream(opts: SseOptions) {
     }
   }
 
-  async function read(body: { getReader(): StreamReader }) {
+  /** Arma el vigilante del intento: cada byte que llega lo vuelve a armar. */
+  function watchdog(signal: AbortController) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      if (idleMs > 0) timer = setTimeout(() => signal.abort(), idleMs);
+    };
+    arm();
+    return { kick: arm, clear: () => clearTimeout(timer) };
+  }
+
+  async function read(
+    body: { getReader(): StreamReader },
+    signal: AbortSignal,
+    kick: () => void,
+  ) {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     const parser = createSseParser(handle);
-    const onAbort = () => void reader.cancel?.();
-    controller.signal.addEventListener("abort", onAbort);
+    // No todos los lectores sueltan read() al cancelar: se corre contra el abort.
+    let onAbort = () => {};
+    const aborted = new Promise<{ done: true; value?: Uint8Array }>(
+      (resolve) => {
+        onAbort = () => {
+          void Promise.resolve(reader.cancel?.()).catch(() => {});
+          resolve({ done: true });
+        };
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort);
+      },
+    );
     try {
-      while (!stopped) {
-        const { done, value } = await reader.read();
+      while (!stopped && !signal.aborted) {
+        const { done, value } = await Promise.race([reader.read(), aborted]);
         if (done) break;
+        kick();
         if (value) parser.push(decoder.decode(value, { stream: true }));
       }
     } finally {
-      controller.signal.removeEventListener("abort", onAbort);
+      signal.removeEventListener("abort", onAbort);
     }
   }
 
@@ -168,6 +210,9 @@ export function startEventStream(opts: SseOptions) {
     let failures = 0;
     let unauthorized = 0;
     while (!stopped) {
+      attempt = new AbortController();
+      const current = attempt;
+      const guard = watchdog(current);
       try {
         status("connecting");
         const token = await opts.getToken();
@@ -180,7 +225,7 @@ export function startEventStream(opts: SseOptions) {
         if (lastEventId) headers["last-event-id"] = lastEventId;
         const res = await opts.fetch(opts.url, {
           headers,
-          signal: controller.signal,
+          signal: current.signal,
         });
         if (res.status === 401) {
           unauthorized++;
@@ -191,16 +236,29 @@ export function startEventStream(opts: SseOptions) {
         unauthorized = 0;
         failures = 0;
         status("open");
-        await read(res.body);
+        guard.kick();
+        await read(res.body, current.signal, guard.kick);
         if (stopped) break;
-        // El servidor cerró (corte de 10 min): reconectar pronto con el cursor.
         status("waiting");
-        await sleep(retryMs, controller.signal);
+        // Mudo (vigilante) o reconexión pedida: de inmediato, con el cursor.
+        if (current.signal.aborted || reconnectNow) continue;
+        // El servidor cerró (corte de 10 min): reconectar pronto con el cursor.
+        await sleep(retryMs, current.signal);
       } catch {
         if (stopped) break;
-        failures++;
         status("waiting");
-        await sleep(backoff(failures), controller.signal);
+        if (reconnectNow) continue;
+        failures++;
+        // Si el vigilante ya cortó este intento (un fetch que nunca contestó),
+        // la espera va con una señal nueva para que reconnect() la despierte.
+        if (current.signal.aborted) attempt = new AbortController();
+        await sleep(backoff(failures), attempt.signal);
+      } finally {
+        guard.clear();
+        if (reconnectNow) {
+          reconnectNow = false;
+          failures = 0;
+        }
       }
     }
     stopped = true;
@@ -213,6 +271,12 @@ export function startEventStream(opts: SseOptions) {
     stop() {
       stopped = true;
       controller.abort();
+    },
+    /** Corta la conexión o la espera en curso y vuelve a conectar ya, con el cursor. */
+    reconnect() {
+      if (stopped) return;
+      reconnectNow = true;
+      attempt.abort();
     },
     lastEventId: () => lastEventId,
     done,
