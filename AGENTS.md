@@ -78,7 +78,7 @@ Dilo como lo ve la profesional: «Por aprobar» (no «Planes»; la ruta sigue si
 
 ## Trampas conocidas
 
-- **No hay release.** Un merge a `main` no despliega nada: las builds se hacen a mano con EAS. No esperes que un merge llegue a un teléfono.
+- **No hay release automático.** Un merge a `main` no despliega nada: la APK se compila a mano (prebuild + Gradle, o EAS) y se publica como release de GitHub (`app-X.Y.Z`, archivo `en-corto.apk`; pasos en el README). No esperes que un merge llegue a un teléfono.
 - **Nunca se ha corrido en un teléfono físico.** Lo que esté verde en pruebas, web o simulador no garantiza que funcione en un dispositivo; no lo afirmes en un PR sin haberlo probado.
 - **El push no funciona en Expo Go** ni en web: pide una build propia, `extra.eas.projectId` y las cuentas de Expo y Firebase del dueño (`docs/push.md`).
 - **`openapi/openapi.yaml` es una copia** del contrato del backend; no la edites a mano. `src/api/schema.d.ts` es generado.
