@@ -93,8 +93,10 @@ export const BANK_COPY = {
   activating: "Activándose",
   active: "Activa",
   rejected: "Rechazada",
-  activatingNote:
-    "Banxico la activa en hasta 5 días hábiles. Mientras, tus cobros entran a la cuenta de En Corto.",
+  activatingNote: "Banxico la activa en hasta 5 días hábiles.",
+  /** Junto al estado de la CLABE mientras se cobra en modo prueba. */
+  testModeLine:
+    "Modo prueba: tus cobros CoDi llegan a una cuenta de prueba de En Corto. Usa montos chicos.",
 } as const;
 
 export interface BankLine {
@@ -147,4 +149,36 @@ export function bankLine(bank: BankInfo, clabeMasked: string): BankLine {
  */
 export function chargeBlockedText(clients: string): string {
   return `Tu CLABE aún no está activa en pey. Mientras tanto, a tus ${clients} solo les pido confirmar su cita; no se cobra nada.`;
+}
+
+// --- Modo prueba ---------------------------------------------------------------
+// Con BANK_ROUTING=on el servidor cobra aunque la CLABE de ella no esté activa:
+// el dinero entra a una cuenta de prueba de la plataforma. Se lo decimos claro
+// para que pruebe con montos chicos. Con BANK_ROUTING=required (`canCharge:
+// false`) no se cobra: va el aviso de «solo confirmo asistencia». Nunca los dos.
+
+export const TEST_MODE_COPY = {
+  title: "Estás en modo prueba",
+  body: "Mientras validamos tu CLABE, tus cobros CoDi llegan a una cuenta de prueba de En Corto para que pruebes el cobro por QR y por notificación. Usa montos chicos. Cuando tu CLABE quede activa, cada pago llega directo a tu cuenta.",
+  rejectedTitle: "El banco rechazó tu CLABE",
+  rejected: LOOK.rechazada.fallback,
+} as const;
+
+/**
+ * Qué aviso de cobro va arriba del chat (y qué línea en Ajustes):
+ * - `blocked`: `canCharge: false`, no se cobra (ChargeBlockedNotice);
+ * - `test` / `test-rejected`: se cobra a la cuenta de prueba porque la CLABE no
+ *   está activa (con `rechazada`, primero el rechazo y debajo el modo prueba);
+ * - `null`: CLABE activa, sin banco propio o aún no se sabe.
+ */
+export type ChargeNoticeKind = "blocked" | "test" | "test-rejected" | null;
+
+export function chargeNotice(
+  bank: BankStatus | "none" | null,
+  canCharge: boolean | null,
+): ChargeNoticeKind {
+  if (canCharge === false) return "blocked";
+  if (canCharge === null || bank === null || bank === "none") return null;
+  if (bank === "activa") return null;
+  return bank === "rechazada" ? "test-rejected" : "test";
 }

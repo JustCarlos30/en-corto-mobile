@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { bankLine, bankView, retryErrorMessage } from "./bank";
+import {
+  BANK_COPY,
+  bankLine,
+  bankView,
+  chargeNotice,
+  retryErrorMessage,
+  TEST_MODE_COPY,
+} from "./bank";
 
 describe("bankView", () => {
   it("muestra la frase del backend tal cual", () => {
@@ -51,9 +58,7 @@ describe("bankLine: la única frase del estado de la CLABE", () => {
     ] as const) {
       const l = bankLine({ status }, "•••• 7198");
       expect(l.text).toBe("CLABE •••• 7198 · Activándose");
-      expect(l.note).toBe(
-        "Banxico la activa en hasta 5 días hábiles. Mientras, tus cobros entran a la cuenta de En Corto.",
-      );
+      expect(l.note).toBe("Banxico la activa en hasta 5 días hábiles.");
     }
   });
 
@@ -81,5 +86,49 @@ describe("bankLine: la única frase del estado de la CLABE", () => {
   it("nunca dice «unos minutos»", () => {
     const l = bankLine({ status: "registrando" }, "•••• 7198");
     expect(`${l.text} ${l.note}`).not.toMatch(/minutos/);
+  });
+});
+
+describe("chargeNotice: modo prueba o solo confirmar, nunca los dos", () => {
+  const waiting = [
+    "por-registrar",
+    "registrando",
+    "pendiente",
+    "pendiente-manual",
+  ] as const;
+
+  it("CLABE sin activar y el servidor cobra: modo prueba", () => {
+    for (const status of waiting)
+      expect(chargeNotice(status, true)).toBe("test");
+  });
+
+  it("rechazada y el servidor cobra: el rechazo y debajo el modo prueba", () => {
+    expect(chargeNotice("rechazada", true)).toBe("test-rejected");
+  });
+
+  it("activa: sin aviso", () => {
+    expect(chargeNotice("activa", true)).toBeNull();
+  });
+
+  it("canCharge false (required): solo el aviso de confirmar asistencia", () => {
+    for (const status of [...waiting, "rechazada", "activa", "none"] as const)
+      expect(chargeNotice(status, false)).toBe("blocked");
+    expect(chargeNotice(null, false)).toBe("blocked");
+  });
+
+  it("sin banco propio o aún cargando: nada", () => {
+    expect(chargeNotice("none", true)).toBeNull();
+    expect(chargeNotice(null, true)).toBeNull();
+    expect(chargeNotice("pendiente", null)).toBeNull();
+  });
+
+  it("el texto dice que es una cuenta de prueba y pide montos chicos", () => {
+    expect(TEST_MODE_COPY.title).toBe("Estás en modo prueba");
+    expect(TEST_MODE_COPY.body).toMatch(/cuenta de prueba de En Corto/);
+    expect(TEST_MODE_COPY.body).toMatch(/QR y por notificación/);
+    expect(TEST_MODE_COPY.body).toMatch(/montos chicos/);
+    expect(BANK_COPY.testModeLine).toMatch(/^Modo prueba:/);
+    for (const t of [TEST_MODE_COPY.title, TEST_MODE_COPY.body])
+      expect(t).not.toMatch(/[«»<>]/);
   });
 });
