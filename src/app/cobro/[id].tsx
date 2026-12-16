@@ -144,7 +144,7 @@ export default function CobroDetalle() {
         >
           {formatMoney(c.amountMinor)}
         </Text>
-        <StatusChip status={c.status} />
+        <StatusChip status={c.status} attendanceOnly={c.attendanceOnly} />
         {verified && c.verifiedAt ? (
           <View style={s.signed}>
             <AgentAvatar id="banco" size={30} background={colors.bg} />

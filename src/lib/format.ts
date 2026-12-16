@@ -100,10 +100,16 @@ const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
 };
 
 /** Solo `verified` (confirmado por el banco) se muestra como «¡Ya cayó!». */
-export function statusInfo(status: PaymentStatus): {
+export function statusInfo(
+  status: PaymentStatus,
+  /** Se aprobó sin CLABE activa: al cliente solo se le pidió confirmar. */
+  attendanceOnly?: boolean,
+): {
   label: string;
   tone: Tone;
 } {
+  if (attendanceOnly && status === "offered")
+    return { label: "Solo asistencia", tone: "off" };
   return STATUS[status];
 }
 

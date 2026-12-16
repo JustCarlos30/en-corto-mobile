@@ -136,8 +136,15 @@ export function Chip({ label, tone = "off" }: { label: string; tone?: Tone }) {
 }
 
 /** Estado de un cobro tal como lo da la API: «¡Ya cayó!» solo si `verified`. */
-export function StatusChip({ status }: { status: PaymentStatus }) {
-  const info = statusInfo(status);
+export function StatusChip({
+  status,
+  attendanceOnly,
+}: {
+  status: PaymentStatus;
+  /** Aprobado sin CLABE activa: «Solo asistencia», sin cobro. */
+  attendanceOnly?: boolean;
+}) {
+  const info = statusInfo(status, attendanceOnly);
   return <Chip label={info.label} tone={info.tone} />;
 }
 

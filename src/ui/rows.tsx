@@ -23,7 +23,7 @@ export function ChargeRow({
   const when = showDay
     ? `${formatDay(charge.appointmentAt)} · ${formatTime(charge.appointmentAt)}`
     : formatTime(charge.appointmentAt);
-  const label = `${charge.patient.alias}, ${when}, ${formatMoney(charge.amountMinor)}, ${statusInfo(charge.status).label}`;
+  const label = `${charge.patient.alias}, ${when}, ${formatMoney(charge.amountMinor)}, ${statusInfo(charge.status, charge.attendanceOnly).label}`;
   return (
     <Card
       onPress={() => router.push(`/cobro/${charge.id}`)}
@@ -42,7 +42,10 @@ export function ChargeRow({
         </View>
         <View style={s.right}>
           <Text style={s.amount}>{formatMoney(charge.amountMinor)}</Text>
-          <StatusChip status={charge.status} />
+          <StatusChip
+            status={charge.status}
+            attendanceOnly={charge.attendanceOnly}
+          />
         </View>
       </View>
     </Card>

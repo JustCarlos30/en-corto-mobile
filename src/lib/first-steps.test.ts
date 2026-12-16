@@ -27,6 +27,7 @@ const fresh: AccountSignals = {
   calendar: false,
   bank: "pendiente",
   clientChannel: "window",
+  canCharge: true,
 };
 const allDone: AccountSignals = {
   ...fresh,
