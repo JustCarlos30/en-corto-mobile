@@ -1,16 +1,28 @@
 // Botón de micrófono del chat: dictado con el reconocimiento de voz del
-// teléfono (es-MX). Lo que oye va apareciendo en el cuadro y, cuando deja de
-// hablar, se manda solo (es un mensaje al equipo: nada se hace sin su «sí»). Si
-// ella toca el micrófono para parar, no se manda: se queda para revisar. Si el teléfono no tiene reconocimiento (o en web
-// sin Web Speech), el botón no aparece.
+// teléfono (es-MX). Abre una ventana de escucha: lo que oye va apareciendo en
+// el cuadro, aguanta las pausas al hablar y, tras unos segundos de silencio
+// (`SILENCE_MS`), se cierra y lo manda solo (es un mensaje al equipo: nada se
+// hace sin su «sí»). Si ella toca el micrófono para parar, no se manda: se
+// queda para revisar. Si el teléfono no tiene reconocimiento (o en web sin
+// Web Speech), el botón no aparece.
 import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
 } from "expo-speech-recognition";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, View } from "react-native";
 import {
+  Animated,
+  Easing,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import {
+  canListenContinuously,
   dictationProblem,
+  listenWindow,
+  SILENCE_MS,
   shouldAutoSend,
   withDictation,
 } from "../lib/dictation";
@@ -44,7 +56,28 @@ export function Dictate({
   // Lo último que se oyó en este dictado, y si ella lo paró a mano.
   const heardText = useRef("");
   const stopped = useRef(false);
+  // La ventana de escucha: se cierra sola tras el silencio.
+  const quiet = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reduce = useReducedMotion();
+
+  function disarm() {
+    if (quiet.current) clearTimeout(quiet.current);
+    quiet.current = null;
+  }
+  /** Reinicia la cuenta de silencio; al vencer, cierra (no cuenta como «a mano»). */
+  function arm(heardSomething: boolean) {
+    disarm();
+    quiet.current = setTimeout(() => {
+      quiet.current = null;
+      try {
+        ExpoSpeechRecognitionModule.stop();
+      } catch {
+        // Ya había terminado.
+      }
+    }, listenWindow(heardSomething));
+  }
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo al desmontar.
+  useEffect(() => disarm, []);
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -64,8 +97,12 @@ export function Dictate({
     return () => a.stop();
   }, [listening, reduce, pulse]);
 
-  useSpeechRecognitionEvent("start", () => setListening(true));
+  useSpeechRecognitionEvent("start", () => {
+    setListening(true);
+    arm(false);
+  });
   useSpeechRecognitionEvent("end", () => {
+    disarm();
     setListening(false);
     const done = heardText.current;
     heardText.current = "";
@@ -74,10 +111,18 @@ export function Dictate({
   useSpeechRecognitionEvent("result", (e) => {
     const heard = e.results[0]?.transcript ?? "";
     const next = withDictation(base.current, heard);
-    if (heard.trim()) heardText.current = next;
+    if (heard.trim()) {
+      heardText.current = next;
+      // Sigue hablando: la cuenta de silencio empieza otra vez.
+      arm(true);
+      // Con escucha continua cada frase llega aparte: la siguiente se pega a
+      // lo ya dicho.
+      if (e.isFinal) base.current = next;
+    }
     onText(next);
   });
   useSpeechRecognitionEvent("error", (e) => {
+    disarm();
     setListening(false);
     heardText.current = "";
     setProblem(dictationProblem(e.error));
@@ -110,8 +155,16 @@ export function Dictate({
       ExpoSpeechRecognitionModule.start({
         lang: "es-MX",
         interimResults: true,
-        continuous: false,
+        // No se corta en la primera pausa; la cierra el silencio (`arm`).
+        continuous: canListenContinuously(Platform.OS, Platform.Version),
         addsPunctuation: true,
+        // Android: que el teléfono también espere ese silencio antes de dar
+        // la frase por terminada (lo respeta según el modelo).
+        androidIntentOptions: {
+          EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: SILENCE_MS,
+          EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS:
+            SILENCE_MS,
+        },
       });
     } catch {
       setProblem(dictationProblem("unknown"));
@@ -124,12 +177,18 @@ export function Dictate({
         <View style={s.toast} accessibilityLiveRegion="polite">
           <Text style={s.toastText}>{problem}</Text>
         </View>
+      ) : listening ? (
+        <View style={s.toast} accessibilityLiveRegion="polite">
+          <Text style={s.toastText}>
+            Te escucho. Se manda cuando te quedes callada unos segundos.
+          </Text>
+        </View>
       ) : null}
       <Pressable
         onPress={toggle}
         accessibilityRole="button"
         accessibilityLabel={listening ? "Dejar de dictar" : "Dictar mensaje"}
-        accessibilityHint="Lo que digas se manda cuando dejas de hablar; toca otra vez para parar y revisarlo"
+        accessibilityHint="Lo que digas se manda tras unos segundos de silencio; toca otra vez para parar y revisarlo"
         accessibilityState={{ selected: listening }}
         style={({ pressed }) => [
           s.btn,
