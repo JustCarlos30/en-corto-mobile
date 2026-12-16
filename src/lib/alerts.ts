@@ -4,6 +4,7 @@
 // se puede reconstruir por REST (ver `pendingFromRest`).
 import type { Charge, PatientAlertKind, Plan } from "../api/types";
 import { canCancel } from "./cancel-charge";
+import { formatTime } from "./format";
 
 export interface AlertItem {
   /** Id del evento (o `push-…` si llegó solo por push). */
@@ -14,6 +15,9 @@ export interface AlertItem {
   planId?: string;
   at: string;
   seen: boolean;
+  /** Solo `appointment_unconfirmed`: quién es y la hora de su cita. */
+  alias?: string;
+  appointmentAt?: string;
 }
 
 export const MAX_ALERTS = 50;
@@ -75,6 +79,11 @@ const TEXT: Record<PatientAlertKind, AlertText> = {
     hint: "El cobro CoDi de un cliente venció sin pagarse. Decide si recordarle, cancelarlo o dejarlo así.",
     tone: "wait",
   },
+  appointment_unconfirmed: {
+    title: "Cita sin confirmar",
+    hint: "Tu cliente no ha confirmado su cita.",
+    tone: "wait",
+  },
   attendance_confirmed: {
     title: "Confirmó que viene",
     hint: "No hace falta hacer nada.",
@@ -82,17 +91,30 @@ const TEXT: Record<PatientAlertKind, AlertText> = {
   },
 };
 
+function formatHour(iso: string): string | null {
+  return Number.isNaN(Date.parse(iso)) ? null : formatTime(iso);
+}
+
 /** El texto del aviso; con el alias, «No pude escribirle a {alias}». */
 export function alertText(
   kind: PatientAlertKind | (string & {}),
   alias?: string | null,
   /** La palabra del giro («paciente», «alumno»…); sin giro, «cliente». */
   client = "cliente",
+  /** La hora de la cita (ISO), para `appointment_unconfirmed`. */
+  appointmentAt?: string | null,
 ): AlertText {
   const t = (TEXT as Record<string, AlertText | undefined>)[kind] ?? FALLBACK;
   const name = alias?.trim();
   if (kind === "payment_unanswered")
     return { ...t, hint: t.hint.replace("de un cliente", `de un ${client}`) };
+  if (kind === "appointment_unconfirmed") {
+    const hour = appointmentAt && formatHour(appointmentAt);
+    return {
+      ...t,
+      hint: `${name || `Tu ${client}`} no ha confirmado ${hour ? `su cita de las ${hour}` : "su cita"}.`,
+    };
+  }
   if (kind === "patient_unreachable" && name)
     return { ...t, title: `No pude escribirle a ${name}` };
   return t;
@@ -102,6 +124,7 @@ export function alertText(
 export function needsAction(kind: PatientAlertKind | (string & {})): boolean {
   return (
     kind === "payment_unanswered" ||
+    kind === "appointment_unconfirmed" ||
     kind === "move_requested" ||
     kind === "patient_message" ||
     kind === "payment_failed" ||
@@ -116,6 +139,8 @@ export interface RawAlert {
   chargeId: unknown;
   kind: unknown;
   planId?: unknown;
+  alias?: unknown;
+  appointmentAt?: unknown;
 }
 
 /**
@@ -154,6 +179,12 @@ export function addAlert(
     chargeId: raw.chargeId,
     ...(typeof raw.planId === "string" && raw.planId
       ? { planId: raw.planId }
+      : {}),
+    ...(typeof raw.alias === "string" && raw.alias.trim()
+      ? { alias: raw.alias.trim() }
+      : {}),
+    ...(typeof raw.appointmentAt === "string" && raw.appointmentAt
+      ? { appointmentAt: raw.appointmentAt }
       : {}),
     at: raw.at,
     seen: false,
@@ -223,3 +254,10 @@ export function unansweredActions(
     cancel: true,
   };
 }
+
+/** Lo que se deja en el chat ante un `appointment_unconfirmed`; el servidor entiende estas frases tal cual. */
+export const UNCONFIRMED_DRAFTS = {
+  remind: "recuérdale",
+  release: "libera el espacio",
+  keep: "déjala así",
+} as const;

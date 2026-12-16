@@ -15,6 +15,7 @@ import {
   alertText,
   needsAction,
   pendingFromRest,
+  UNCONFIRMED_DRAFTS,
   unansweredActions,
 } from "../lib/alerts";
 import { formatDateTime, relativeAgo } from "../lib/format";
@@ -42,6 +43,32 @@ function openAlert(a: AlertItem) {
   else router.push(`/cobro/${a.chargeId}`);
 }
 
+/** Deja `draft` escrito en el chat; ella lo manda. */
+function DraftButton({
+  label,
+  draft,
+  kind,
+}: {
+  label: string;
+  draft: string;
+  kind: "secondary" | "ghost";
+}) {
+  return (
+    <Button
+      label={label}
+      kind={kind}
+      compact
+      hint="Deja el mensaje escrito en el chat; tú lo mandas"
+      onPress={() =>
+        router.push({
+          pathname: "/chat",
+          params: { draft, t: String(Date.now()) },
+        })
+      }
+    />
+  );
+}
+
 function AlertRow({ item }: { item: AlertItem }) {
   const charge = useApi(
     () =>
@@ -52,9 +79,15 @@ function AlertRow({ item }: { item: AlertItem }) {
   );
   const c = charge.data;
   const v = useVocab();
-  const text = alertText(item.kind, c?.patient.alias, v.client);
+  const text = alertText(
+    item.kind,
+    c?.patient.alias ?? item.alias,
+    v.client,
+    item.appointmentAt ?? c?.appointmentAt,
+  );
   const unanswered =
     item.kind === "payment_unanswered" ? unansweredActions(c) : null;
+  const unconfirmed = item.kind === "appointment_unconfirmed";
   const who = c
     ? `${c.patient.alias} · cita ${formatDateTime(c.appointmentAt)}`
     : charge.loading
@@ -99,6 +132,25 @@ function AlertRow({ item }: { item: AlertItem }) {
             })
           }
         />
+      ) : null}
+      {unconfirmed ? (
+        <>
+          <DraftButton
+            label="Recuérdale"
+            draft={UNCONFIRMED_DRAFTS.remind}
+            kind="secondary"
+          />
+          <DraftButton
+            label="Liberar el espacio"
+            draft={UNCONFIRMED_DRAFTS.release}
+            kind="secondary"
+          />
+          <DraftButton
+            label="Dejarla así"
+            draft={UNCONFIRMED_DRAFTS.keep}
+            kind="ghost"
+          />
+        </>
       ) : null}
       {unanswered?.cancel ? (
         <Button

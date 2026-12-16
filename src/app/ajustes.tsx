@@ -19,9 +19,16 @@ import {
   type PushPrefKey,
   withPrefDefaults,
 } from "../lib/notifications";
+import {
+  UNCONFIRMED_OPTIONS,
+  type UnconfirmedHours,
+  unconfirmedHelp,
+  unconfirmedHours,
+} from "../lib/unconfirmed";
 import { usePushStatus } from "../push";
 import { useUnreadAlerts } from "../state/alerts";
 import { useAuth } from "../state/auth";
+import { useVocab } from "../state/business";
 import { colors, themed } from "../theme/tokens";
 import { BankCard } from "../ui/BankCard";
 import { CalendarCard } from "../ui/CalendarCard";
@@ -34,6 +41,7 @@ import {
   KV,
   Loading,
   Section,
+  Segmented,
   Title,
   ui,
 } from "../ui/kit";
@@ -45,6 +53,7 @@ function Row({ children }: { children: ReactNode }) {
 
 export default function Ajustes() {
   const { logout } = useAuth();
+  const v = useVocab();
   const me = useApi(() => call(api.GET("/me")), []);
   const prefs = useApi(() => call(api.GET("/notifications/preferences")), []);
   const sessions = useApi(() => call(api.GET("/auth/sessions")), []);
@@ -97,6 +106,25 @@ export default function Ajustes() {
         throw e;
       }
     });
+
+  // Optimista: se ve de inmediato y, si el servidor no lo acepta, vuelve al valor
+  // anterior y muestra su mensaje tal cual (p. ej. el 422 de horas inválidas).
+  const setUnconfirmed = (hours: UnconfirmedHours) => {
+    const before = unconfirmedHours(me.data);
+    if (hours === before) return Promise.resolve();
+    return act("unconfirmed", async () => {
+      me.setData((m) => (m ? { ...m, unconfirmedAlertHours: hours } : m));
+      try {
+        const updated = await call(
+          api.PATCH("/me", { body: { unconfirmedAlertHours: hours } }),
+        );
+        me.setData(() => updated);
+      } catch (e) {
+        me.setData((m) => (m ? { ...m, unconfirmedAlertHours: before } : m));
+        throw e;
+      }
+    });
+  };
 
   const revoke = (id: string) =>
     act(`ses-${id}`, async () => {
@@ -289,6 +317,24 @@ export default function Ajustes() {
           </Card>
         )}
       </Section>
+
+      {profile ? (
+        <Section title="Citas sin confirmar">
+          <Card style={ui.gapS}>
+            <Text style={ui.ink}>Avisarme de citas sin confirmar</Text>
+            <Text style={ui.ink3}>{unconfirmedHelp(v.client)}</Text>
+            <Segmented
+              label="Avisarme de citas sin confirmar"
+              options={[...UNCONFIRMED_OPTIONS]}
+              value={`${unconfirmedHours(me.data)}`}
+              onChange={(x) => {
+                if (busy === "unconfirmed") return;
+                void setUnconfirmed(Number(x) as UnconfirmedHours);
+              }}
+            />
+          </Card>
+        </Section>
+      ) : null}
 
       <Section title="Sesiones abiertas">
         {sessions.loading ? (
