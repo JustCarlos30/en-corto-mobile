@@ -33,6 +33,10 @@ flowchart LR
   web["en-corto-dashboard<br/>web"] -->|"misma API v1"| backend
 ```
 
+## Descargar la app (Android)
+
+La versión publicada está en [Releases](https://github.com/JustCarlos30/en-corto-mobile/releases/latest): **[en-corto.apk](https://github.com/JustCarlos30/en-corto-mobile/releases/latest/download/en-corto.apk)** (hoy la 1.0.0, tag `app-1.0.0`). Se conecta a `https://api.en-corto.com` y se entra con Google. Ábrela en el teléfono; Android pide permitir instalar apps de esa fuente. No hay versión para iOS ni está en Play Store.
+
 ## Para correrlo
 
 Requiere Node 22 y pnpm 9.
@@ -84,12 +88,36 @@ Solo lo que empieza con `EXPO_PUBLIC_` llega a la app; nada de esto es secreto. 
 
 ## Qué pasa al mergear a `main`
 
-**Nada se despliega.** Este repo no tiene workflow de release: solo `pr.yml` (lint, typecheck, pruebas, build web, commitlint, gitleaks) y `promotion.yml` (prefijo de rama). Las builds instalables se hacen a mano con EAS (`npx eas-cli build -p android --profile preview`), ver [`docs/push.md`](docs/push.md).
+**Nada se despliega.** Este repo no tiene workflow de release: solo `pr.yml` (lint, typecheck, pruebas, build web, commitlint, gitleaks) y `promotion.yml` (prefijo de rama). La APK se compila y se publica a mano.
+
+## Publicar una versión nueva de la APK
+
+La 1.0.0 se compiló en local (prebuild + Gradle), sin EAS. Para la siguiente:
+
+1. Sube la versión en `app.json` (`expo.version` y `expo.android.versionCode`, que siempre crece: 2, 3…) y la misma `version` en `package.json`. Entra por PR, como todo.
+2. Desde `main` actualizado, compila apuntando a producción:
+
+   ```sh
+   pnpm install --frozen-lockfile
+   export EXPO_PUBLIC_API_URL=https://api.en-corto.com EXPO_PUBLIC_API_MOCK=0
+   npx expo prebuild -p android --clean
+   (cd android && ./gradlew assembleRelease)
+   ```
+
+   Las `EXPO_PUBLIC_*` se fijan cuando Gradle empaqueta el JavaScript: sin la URL la APK abre en modo demo. `android/` e `ios/` los genera prebuild y git los ignora.
+3. Publica el release con el archivo renombrado a `en-corto.apk`, para que el enlace de descarga (`releases/latest/download/en-corto.apk`, que usa la landing) siga sirviendo:
+
+   ```sh
+   cp android/app/build/outputs/apk/release/app-release.apk en-corto.apk
+   gh release create app-X.Y.Z en-corto.apk --title "En Corto X.Y.Z" --notes "Qué cambia"
+   ```
+
+**Firma.** Prebuild deja la release firmada con la llave de depuración de la plantilla de Expo. Android solo instala una versión encima de otra si las firma la misma llave; una llave propia (o EAS) es pendiente. Para el push en la APK hacen falta además `extra.eas.projectId` y Firebase ([`docs/push.md`](docs/push.md)); EAS sigue siendo opción (`npx eas-cli build -p android --profile preview`).
 
 ## Estado y documentación
 
 - Para agentes de código y quien se suma al repo: [`AGENTS.md`](AGENTS.md).
-- **Nunca se ha corrido en un teléfono físico**: hasta hoy se probó en pruebas, en web y en el simulador.
+- La APK 1.0.0 está publicada (arriba). Las pruebas automáticas corren en Vitest, web y simulador; en un teléfono se prueba a mano.
 - **El push necesita cuentas del dueño** (Expo/EAS y Firebase) y una build propia: no funciona en Expo Go. Pasos en [`docs/push.md`](docs/push.md). iOS exige además una cuenta de Apple Developer de pago.
 - Todavía no se ha verificado un pago real con pey de punta a punta.
 - Detalles de la API y del simulador: [`src/api/README.md`](src/api/README.md); decisiones de la API: `docs/api/DECISIONS.md` en el backend.
