@@ -1,6 +1,6 @@
 {
   "name": "@encorto/mobile",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "App móvil de En Corto (Expo + React Native): cliente de la API HTTP del backend.",
   "main": "expo-router/entry",
