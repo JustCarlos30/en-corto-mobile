@@ -12,6 +12,9 @@ export function AlertsCollector() {
       chargeId: e.data.chargeId,
       kind: e.data.kind,
       planId: e.data.planId,
+      alias: "alias" in e.data ? e.data.alias : undefined,
+      appointmentAt:
+        "appointmentAt" in e.data ? e.data.appointmentAt : undefined,
     });
   });
   return null;

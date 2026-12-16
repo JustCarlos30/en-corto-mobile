@@ -216,7 +216,7 @@ function Moment({ info }: { info: PaidInfo }) {
 export function YaCayo() {
   const info = usePaidMoment();
   useAppEvents(["payment.verified"], (e) => {
-    if (e.type === "reset" || !("alias" in e.data)) return;
+    if (e.type === "reset" || !("verifiedAt" in e.data)) return;
     const d = e.data;
     if (!isFresh(d.verifiedAt, Date.now())) return;
     paidMoments.show({

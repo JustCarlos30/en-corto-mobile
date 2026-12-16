@@ -7,6 +7,7 @@ import {
   markAllSeen,
   needsAction,
   pendingFromRest,
+  UNCONFIRMED_DRAFTS,
   unansweredActions,
   unreadCount,
 } from "./alerts";
@@ -203,5 +204,61 @@ describe("un tipo de aviso que la app no conoce", () => {
     expect(t.hint.length).toBeGreaterThan(10);
     expect(t.tone).toBe("off");
     expect(needsAction("algo_del_futuro")).toBe(false);
+  });
+});
+
+describe("appointment_unconfirmed", () => {
+  const at = "2026-12-14T23:00:00.000Z"; // 17:00 en México
+
+  it("dice «Cita sin confirmar» con el alias y la hora de la cita", () => {
+    const t = alertText("appointment_unconfirmed", "Ana Pérez", "paciente", at);
+    expect(t.title).toBe("Cita sin confirmar");
+    expect(t.hint).toBe("Ana Pérez no ha confirmado su cita de las 17:00.");
+    expect(t.tone).toBe("wait");
+  });
+
+  it("sin alias o sin hora usa palabras neutras", () => {
+    expect(
+      alertText("appointment_unconfirmed", undefined, "cliente", at).hint,
+    ).toBe("Tu cliente no ha confirmado su cita de las 17:00.");
+    expect(alertText("appointment_unconfirmed", "Ana").hint).toBe(
+      "Ana no ha confirmado su cita.",
+    );
+    expect(
+      alertText("appointment_unconfirmed", "Ana", "cliente", "x").hint,
+    ).toBe("Ana no ha confirmado su cita.");
+  });
+
+  it("pide que ella haga algo, guarda alias y hora y abre el cobro", () => {
+    expect(needsAction("appointment_unconfirmed")).toBe(true);
+    const item = addAlert(
+      [],
+      raw({
+        kind: "appointment_unconfirmed",
+        alias: " Ana ",
+        appointmentAt: at,
+      }),
+    )[0];
+    expect(item).toMatchObject({
+      kind: "appointment_unconfirmed",
+      chargeId: "c1",
+      alias: "Ana",
+      appointmentAt: at,
+    });
+    expect(item?.planId).toBeUndefined();
+  });
+
+  it("alias y hora son opcionales", () => {
+    const item = addAlert([], raw({ kind: "appointment_unconfirmed" }))[0];
+    expect(item && "alias" in item).toBe(false);
+    expect(item && "appointmentAt" in item).toBe(false);
+  });
+
+  it("las frases del borrador son las que el servidor entiende, tal cual", () => {
+    expect(UNCONFIRMED_DRAFTS).toEqual({
+      remind: "recuérdale",
+      release: "libera el espacio",
+      keep: "déjala así",
+    });
   });
 });

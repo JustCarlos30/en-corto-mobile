@@ -177,6 +177,25 @@ export function seed(now: number): Seed {
       });
     }
   }
+  // D30: invitación sin contestar para mañana (sin pagar).
+  const toño = patients.find((p) => p.id === patientId(14)) as Patient;
+  charges.push({
+    id: "c-sin-confirmar",
+    patient: {
+      id: toño.id,
+      alias: toño.alias,
+      phoneLast4: toño.phone.slice(-4),
+    },
+    amountMinor: PRICE,
+    totalMinor: PRICE,
+    concept: "Consulta",
+    appointmentAt: iso(at(mxDay(new Date(now), 1), "11:00")),
+    status: "offered",
+    attendance: "scheduled",
+    payMethod: "push",
+    createdAt: iso(at(today, "09:00")),
+    approvedAt: iso(at(today, "09:01")),
+  });
   const luis = patients.find((p) => p.id === LUIS_PENDIENTE) as Patient;
   const missedDay = mxDay(new Date(now), -3);
   charges.push({

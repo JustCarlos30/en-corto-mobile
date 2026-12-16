@@ -94,4 +94,15 @@ describe("orden del chat", () => {
     expect(replyTo(list, "m1")?.id).toBe("m2");
     expect(replyTo(list, "m3")).toBeNull();
   });
+
+  it("un mensaje del equipo que llega sin que ella haya escrito se muestra arriba", () => {
+    const mine = msg("m1", "operadora", "2026-12-15T16:00:00Z");
+    const team = msg("m2", "asistente", "2026-12-15T17:00:00Z");
+    const shown = mergeMessages([], [mine]);
+    const next = mergeMessages(shown, [team]);
+    expect(next.map((m) => m.id)).toEqual(["m2", "m1"]);
+    // Y sin nada previo de ella tampoco se pierde.
+    expect(mergeMessages([], [team]).map((m) => m.id)).toEqual(["m2"]);
+    expect(awaitingReply(next)).toBe(false);
+  });
 });
