@@ -14,6 +14,7 @@ const settled: AccountSignals = {
   calendar: true,
   bank: "activa",
   clientChannel: "template",
+  canCharge: true,
 };
 
 const base = {

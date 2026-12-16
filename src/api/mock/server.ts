@@ -81,6 +81,8 @@ export interface MockOptions {
   messagesEnabled?: boolean;
   /** Canal con el cliente que anuncia GET /me (omisión: `template`). */
   clientChannel?: "template" | "window";
+  /** Como BANK_ROUTING=required: sin CLABE activa, `canCharge: false`. */
+  requireOwnAccount?: boolean;
 }
 
 /** Un push como lo mandaría el worker por Expo (DECISIONS D5). */
@@ -379,6 +381,7 @@ export function createMockServer(opts: MockOptions) {
       channel: "en-corto",
       clientChannel: opts.clientChannel ?? "template",
       unconfirmedAlertHours,
+      canCharge: !opts.requireOwnAccount || a.bank.status === "activa",
     };
   }
 

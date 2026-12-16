@@ -140,3 +140,11 @@ export function bankLine(bank: BankInfo, clabeMasked: string): BankLine {
     note: BANK_COPY.activatingNote,
   };
 }
+
+/**
+ * GET /me → `canCharge: false`: la CLABE aún no está activa y el servidor
+ * exige CLABE propia. La única versión de esta frase (chat, Ajustes, cobro).
+ */
+export function chargeBlockedText(clients: string): string {
+  return `Tu CLABE aún no está activa en pey. Mientras tanto, a tus ${clients} solo les pido confirmar su cita; no se cobra nada.`;
+}

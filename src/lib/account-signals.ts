@@ -112,6 +112,11 @@ export interface AccountSignals {
    * cargando: null/«template», sin ese paso.
    */
   clientChannel: ClientChannel | null;
+  /**
+   * GET /me → canCharge. false: la CLABE aún no está activa y el servidor
+   * exige CLABE propia; a los clientes solo se les pide confirmar asistencia.
+   */
+  canCharge: boolean | null;
 }
 
 export const UNKNOWN_SIGNALS: AccountSignals = {
@@ -122,4 +127,5 @@ export const UNKNOWN_SIGNALS: AccountSignals = {
   calendar: null,
   bank: null,
   clientChannel: null,
+  canCharge: null,
 };

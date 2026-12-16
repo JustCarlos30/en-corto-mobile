@@ -9,7 +9,8 @@ import { StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { ApiError, call, callWithStatus, errorMessage } from "../api/errors";
 import { useApi } from "../hooks/useApi";
-import { bankLine, retryErrorMessage } from "../lib/bank";
+import { bankLine, chargeBlockedText, retryErrorMessage } from "../lib/bank";
+import { useVocab } from "../state/business";
 import { useAppEvents } from "../state/events";
 import { colors, themed } from "../theme/tokens";
 import { Button, Card, Chip, ErrorBox, Loading, ui } from "./kit";
@@ -33,6 +34,7 @@ export function BankCard({
   manage?: boolean;
 }) {
   const me = useApi(() => call(api.GET("/me")), []);
+  const v = useVocab();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,12 +74,16 @@ export function BankCard({
       />
     );
   const { profile, bank } = me.data;
+  const blocked = me.data.canCharge === false;
   if (!profile || !bank)
     return (
       <Shell bare={bare}>
         <Text style={ui.ink3}>
           Cuenta de la plataforma: no tiene cuenta bancaria propia.
         </Text>
+        {blocked ? (
+          <Text style={ui.ink3}>{chargeBlockedText(v.clients)}</Text>
+        ) : null}
       </Shell>
     );
   const l = bankLine(bank, profile.clabeMasked);
@@ -97,6 +103,9 @@ export function BankCard({
         <Chip label={l.label} tone={l.tone} />
       </View>
       {l.note ? <Text style={s.note}>{l.note}</Text> : null}
+      {blocked ? (
+        <Text style={s.note}>{chargeBlockedText(v.clients)}</Text>
+      ) : null}
       {l.error ? <Text style={s.note}>{l.error}</Text> : null}
       {error ? <ErrorBox message={error} /> : null}
       {l.canRetry || l.suggestFix || manage ? (

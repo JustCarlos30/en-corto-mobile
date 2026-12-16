@@ -71,6 +71,7 @@ import { loadReactions, react, useReactions } from "../../state/reactions";
 import { setAnswering, teamLive } from "../../state/team-live";
 import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
+import { ChargeBlockedNotice } from "../../ui/ChargeBlockedNotice";
 import { Dictate } from "../../ui/Dictate";
 import { FirstStepsCard } from "../../ui/FirstStepsCard";
 import { Icon } from "../../ui/Icon";
@@ -638,6 +639,7 @@ export default function Chat() {
   return (
     <KeyboardScreen style={ui.page}>
       <TeamHeader agents={agents} hop={hop} />
+      {account.signals.canCharge === false ? <ChargeBlockedNotice /> : null}
       {cardView !== "hidden" ? (
         <FirstStepsCard
           list={steps}

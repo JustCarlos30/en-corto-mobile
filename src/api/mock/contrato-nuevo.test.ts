@@ -50,6 +50,26 @@ describe("GET /me: clientChannel", () => {
   });
 });
 
+describe("GET /me: canCharge", () => {
+  it("con CLABE propia obligatoria, false mientras la CLABE no esté activa", async () => {
+    const plain = await signIn(fresh());
+    expect(
+      (await json<{ canCharge: boolean }>(await plain("/me"))).canCharge,
+    ).toBe(true);
+    const a = await signIn(fresh({ requireOwnAccount: true }));
+    expect((await json<{ canCharge: boolean }>(await a("/me"))).canCharge).toBe(
+      true,
+    );
+    const first17 = "00218000123456789";
+    const r = await a("/me", {
+      method: "PATCH",
+      body: { clabe: `${first17}${clabeCheckDigit(first17)}` },
+    });
+    // Cambiar la CLABE la vuelve a registrar: no se cobra hasta que se active.
+    expect((await json<{ canCharge: boolean }>(r)).canCharge).toBe(false);
+  });
+});
+
 type Req = Awaited<ReturnType<typeof signIn>>;
 type PlanOut = {
   id: string;
