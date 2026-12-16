@@ -20,6 +20,7 @@ import {
   plainText,
   planEndedTitle,
   planOrigin,
+  planTouchedByCharge,
   remainingMs,
   selectableSteps,
   stepParts,
@@ -472,6 +473,14 @@ export function InlinePlan({ planId }: { planId: string }) {
     }
     const id = (e.data as { planId?: string }).planId;
     if (id === planId) void plan.reload({ silent: true });
+  });
+  // Un pago no publica `plan.updated`: el estado del cobro de sus pasos
+  // (`chargeState`) cambia con `charge.updated` / `payment.verified`.
+  useAppEvents(["charge.updated", "payment.verified"], (e) => {
+    if (e.type === "reset" || !plan.data) return;
+    const { chargeId } = e.data as { chargeId?: string };
+    if (planTouchedByCharge(plan.data, chargeId))
+      void plan.reload({ silent: true });
   });
 
   if (plan.loading)

@@ -83,3 +83,50 @@ describe("paso cancel", () => {
     expect(stepTone({ kind: "cancel", state: "failed" })).toBe("bad");
   });
 });
+
+describe("el estado real del cobro de un paso (chargeState, D37)", () => {
+  type Status =
+    | "waiting"
+    | "paid"
+    | "confirmed"
+    | "attended"
+    | "missed"
+    | "cancelled"
+    | "expired";
+  const done = (status: Status, label: string) => ({
+    ...step(1, "charge", "done", "📨 Le mandé a Ana su cita."),
+    chargeState: { chargeId: "c1", status, label },
+  });
+  const cases: [Status, string, ReturnType<typeof stepTone>][] = [
+    ["waiting", "Mandado, esperando al banco", "live"],
+    ["paid", "Pagado, confirmado por el banco", "ok"],
+    ["confirmed", "Confirmó su asistencia", "ok"],
+    ["attended", "Asistió", "ok"],
+    ["missed", "No asistió", "off"],
+    ["cancelled", "Cancelado", "off"],
+    ["expired", "Venció sin pago", "off"],
+  ];
+
+  it.each(cases)(
+    "%s: usa la etiqueta del servidor y su tono",
+    (status, label, tone) => {
+      const st = done(status, label);
+      expect(stepNote(st, "done")).toBe(label);
+      expect(stepTone(st, "done")).toBe(tone);
+    },
+  );
+
+  it("sin chargeState (servidor anterior): como antes, mandado y en curso", () => {
+    const st = step(1, "chargeNew", "done");
+    expect(stepNote(st, "done")).toBe("Mandado, esperando al banco");
+    expect(stepTone(st, "done")).toBe("live");
+  });
+
+  it("un paso fallido sigue siendo «no se hizo» aunque traiga chargeState", () => {
+    const st = {
+      ...done("paid", "Pagado, confirmado por el banco"),
+      state: "failed" as const,
+    };
+    expect(stepTone(st, "done")).toBe("bad");
+  });
+});
