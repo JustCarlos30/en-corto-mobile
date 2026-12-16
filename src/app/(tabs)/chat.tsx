@@ -1,5 +1,6 @@
 // Chat con tu equipo: la casa de la app. La respuesta no llega en la respuesta
-// HTTP: llega como evento `chat.message` y se recarga el historial.
+// HTTP: llega como evento `chat.message` y se recarga el historial; si el
+// evento no llega, mientras espera se vuelve a pedir cada 4 s (lib/reply-poll.ts).
 //
 // - Lo que ella manda se pinta al instante (con su clientId) y se cambia por
 //   el del servidor cuando llega; el orden sale de lib/chat-order.ts.
@@ -28,6 +29,7 @@ import { useAccountSignals } from "../../hooks/useAccountSignals";
 import { useApi } from "../../hooks/useApi";
 import { activeAgents } from "../../lib/active-agent";
 import { agentById } from "../../lib/agents";
+import { chatEvent, chatSpeaker } from "../../lib/chat-blocks";
 import {
   awaitingReply,
   isLocal,
@@ -50,7 +52,7 @@ import {
   showInMenu,
 } from "../../lib/first-steps";
 import { formatDateTime } from "../../lib/format";
-import { messageText } from "../../lib/plans";
+import { messageText, planTouchedByCharge } from "../../lib/plans";
 import {
   REACTION_ICON,
   REACTIONS,
@@ -58,6 +60,7 @@ import {
   type TeamReaction,
   teamReaction,
 } from "../../lib/reactions";
+import { startReplyPoll } from "../../lib/reply-poll";
 import { useVocab } from "../../state/business";
 import { chatFocus } from "../../state/chat-focus";
 import { useAppEvents } from "../../state/events";
@@ -71,7 +74,8 @@ import { loadReactions, react, useReactions } from "../../state/reactions";
 import { setAnswering, teamLive } from "../../state/team-live";
 import { colors, radius, themed } from "../../theme/tokens";
 import { AgentTag } from "../../ui/AgentAvatar";
-import { ChargeBlockedNotice } from "../../ui/ChargeBlockedNotice";
+import { AgentBadge } from "../../ui/AgentBadge";
+import { ChargeNotice } from "../../ui/ChargeBlockedNotice";
 import { Dictate } from "../../ui/Dictate";
 import { FirstStepsCard } from "../../ui/FirstStepsCard";
 import { Icon } from "../../ui/Icon";
@@ -152,6 +156,8 @@ function Bubble({
   onRetry: () => void;
 }) {
   const own = m.role === "operadora";
+  const speaker = chatSpeaker(m);
+  const event = chatEvent(m);
   const sendFailed = !!m.sendFailed;
   const failed = sendFailed || m.status === "failed";
   const state =
@@ -175,24 +181,46 @@ function Bubble({
       <Pressable
         onLongPress={onLongPress}
         delayLongPress={350}
-        style={[s.bubble, own ? s.out : s.in, failed && s.outFailed]}
+        style={[
+          s.bubble,
+          own ? s.out : s.in,
+          event && s.event,
+          failed && s.outFailed,
+        ]}
         accessible
         accessibilityRole="text"
-        accessibilityLabel={`${own ? "Tú" : "Tu equipo"}: ${m.text}. ${meta}${failed ? `. ${failLine}` : ""}${reactionLabel ? `. ${reactionLabel}` : ""}`}
+        accessibilityLabel={`${own ? "Tú" : speaker ? agentById(speaker).name : "Tu equipo"}: ${event ? event.text : m.text}. ${meta}${failed ? `. ${failLine}` : ""}${reactionLabel ? `. ${reactionLabel}` : ""}`}
         accessibilityHint="Mantén presionado para reaccionar"
         accessibilityActions={[{ name: "longpress", label: "Reaccionar" }]}
         onAccessibilityAction={onLongPress}
       >
-        {own ? null : <AgentTag id="en-corto" background={colors.surface} />}
-        {own ? (
-          <Text style={[s.text, s.textOut]}>{m.text}</Text>
+        {event ? (
+          // Un hecho del equipo (cita agendada, sin confirmar, pago): bloque
+          // con quién lo firma y la hora en la misma línea.
+          <>
+            <View style={s.eventHead}>
+              <AgentBadge id={event.agent} size={24} />
+              <Text style={s.eventWho}>{agentById(event.agent).name}</Text>
+              <Text style={s.eventAt}>{meta}</Text>
+            </View>
+            <Text style={s.eventText}>{event.text}</Text>
+          </>
         ) : (
-          <MessageBlocks
-            text={messageText(m.text, !!m.planId)}
-            textStyle={s.text}
-          />
+          <>
+            {speaker ? (
+              <AgentTag id={speaker} background={colors.surface} />
+            ) : null}
+            {own ? (
+              <Text style={[s.text, s.textOut]}>{m.text}</Text>
+            ) : (
+              <MessageBlocks
+                text={messageText(m.text, !!m.planId)}
+                textStyle={s.text}
+              />
+            )}
+            <Text style={[s.meta, own && s.metaOut]}>{meta}</Text>
+          </>
         )}
-        <Text style={[s.meta, own && s.metaOut]}>{meta}</Text>
       </Pressable>
 
       {reactionMine || team ? (
@@ -382,6 +410,13 @@ export default function Chat() {
   useAppEvents(["plan.created", "plan.updated"], () => {
     void reloadPlans({ silent: true });
   });
+  // Un pago no publica `plan.updated`; el `chargeState` de sus pasos sí cambia.
+  useAppEvents(["charge.updated", "payment.verified"], (e) => {
+    if (e.type === "reset") return;
+    const { chargeId } = e.data as { chargeId?: string };
+    if ((plans.data?.items ?? []).some((p) => planTouchedByCharge(p, chargeId)))
+      void reloadPlans({ silent: true });
+  });
   const planById = useMemo(
     () =>
       new Map<string, Plan>((plans.data?.items ?? []).map((p) => [p.id, p])),
@@ -456,6 +491,13 @@ export default function Chat() {
 
   const agents = activeAgents({ pendingPlans, waiting, justPaid });
 
+  // Si el evento `chat.message` no llega (flujo SSE mudo), se pide el
+  // historial cada 4 s mientras espera; al llegar la respuesta, `waiting` se
+  // apaga y se detiene (lib/reply-poll.ts). mergeMessages evita duplicados.
+  const waitingRef = useRef(waiting);
+  waitingRef.current = waiting;
+  const loadLatestRef = useRef<() => Promise<void>>(async () => {});
+
   const loadLatest = useCallback(async () => {
     try {
       const page = await call(
@@ -470,6 +512,16 @@ export default function Chat() {
       setLoading(false);
     }
   }, [echoes]);
+  loadLatestRef.current = loadLatest;
+
+  useEffect(() => {
+    if (sentAt === null) return;
+    return startReplyPoll({
+      load: () => loadLatestRef.current(),
+      waiting: () => waitingRef.current,
+      until: sentAt + REPLY_PATIENCE_MS,
+    });
+  }, [sentAt]);
 
   // Con el chat a la vista, el aviso de un mensaje nuevo no se repite como banner.
   useFocusEffect(
@@ -639,7 +691,10 @@ export default function Chat() {
   return (
     <KeyboardScreen style={ui.page}>
       <TeamHeader agents={agents} hop={hop} />
-      {account.signals.canCharge === false ? <ChargeBlockedNotice /> : null}
+      <ChargeNotice
+        bank={account.signals.bank}
+        canCharge={account.signals.canCharge}
+      />
       {cardView !== "hidden" ? (
         <FirstStepsCard
           list={steps}
@@ -810,6 +865,21 @@ const s = themed(() =>
       alignSelf: "flex-start",
       backgroundColor: colors.surface,
     },
+    // Un hecho del equipo: caja plana con borde fino, a todo el ancho.
+    event: {
+      alignSelf: "stretch",
+      maxWidth: "100%",
+      backgroundColor: colors.surface2,
+      borderColor: colors.line,
+      borderWidth: 1,
+      borderRadius: 8,
+      paddingVertical: 10,
+      gap: 6,
+    },
+    eventHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+    eventWho: { color: colors.ink2, fontSize: 12, fontWeight: "600", flex: 1 },
+    eventAt: { color: colors.ink3, fontSize: 12 },
+    eventText: { color: colors.ink, fontSize: 15, lineHeight: 21 },
     text: { color: colors.ink, fontSize: 16, lineHeight: 22 },
     textOut: { color: colors.ink },
     meta: { color: colors.ink3, fontSize: 12, alignSelf: "flex-end" },

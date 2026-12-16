@@ -1,6 +1,7 @@
 // Estado de la CLABE en una línea: «CLABE •••• 7198 · Activándose» y debajo
 // cuándo se activa (lib/bank.ts, bankLine: la única versión de esta frase).
-// Rechazada: la frase del banco, reintento cuando se puede y corregirla. La
+// Rechazada: la frase del banco, reintento cuando se puede y corregirla. Si
+// se cobra sin CLABE activa, debajo va la línea del modo prueba. La
 // usan Listo (sin tarjeta), Conectores y Ajustes. Se actualiza sola con
 // `bank.updated` (el worker registra la CLABE con pey).
 import { router, useFocusEffect } from "expo-router";
@@ -9,7 +10,13 @@ import { StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { ApiError, call, callWithStatus, errorMessage } from "../api/errors";
 import { useApi } from "../hooks/useApi";
-import { bankLine, chargeBlockedText, retryErrorMessage } from "../lib/bank";
+import {
+  BANK_COPY,
+  bankLine,
+  chargeBlockedText,
+  chargeNotice,
+  retryErrorMessage,
+} from "../lib/bank";
 import { useVocab } from "../state/business";
 import { useAppEvents } from "../state/events";
 import { colors, themed } from "../theme/tokens";
@@ -87,6 +94,9 @@ export function BankCard({
       </Shell>
     );
   const l = bankLine(bank, profile.clabeMasked);
+  // Se cobra aunque la CLABE no esté activa: a la cuenta de prueba.
+  const kind = chargeNotice(bank.status, me.data.canCharge !== false);
+  const testMode = kind === "test" || kind === "test-rejected";
 
   return (
     <Shell bare={bare}>
@@ -107,6 +117,7 @@ export function BankCard({
         <Text style={s.note}>{chargeBlockedText(v.clients)}</Text>
       ) : null}
       {l.error ? <Text style={s.note}>{l.error}</Text> : null}
+      {testMode ? <Text style={s.note}>{BANK_COPY.testModeLine}</Text> : null}
       {error ? <ErrorBox message={error} /> : null}
       {l.canRetry || l.suggestFix || manage ? (
         <View style={s.actions}>

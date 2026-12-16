@@ -10,6 +10,7 @@ import {
   plainText,
   planEndedTitle,
   planOrigin,
+  planTouchedByCharge,
   remainingMs,
   selectableSteps,
   sortPending,
@@ -257,5 +258,45 @@ describe("un paso en dos partes", () => {
         true,
       ),
     ).toBe("Propongo agendar a tus 4 clientes.");
+  });
+});
+
+describe("un pago vuelve a pedir el plan (no publica plan.updated)", () => {
+  const withCharge = (chargeId?: string): Plan =>
+    plan(["done"], {
+      status: "done",
+      steps: [
+        {
+          n: 1,
+          kind: "charge",
+          summary: "$150.00 a Ana",
+          state: "done",
+          ...(chargeId
+            ? {
+                chargeState: {
+                  chargeId,
+                  status: "waiting" as const,
+                  label: "Mandado, esperando al banco",
+                },
+              }
+            : {}),
+        },
+      ],
+    });
+
+  it("payment.verified de un cobro del plan: se recarga", () => {
+    expect(planTouchedByCharge(withCharge("c1"), "c1")).toBe(true);
+  });
+
+  it("de otro cobro: no se recarga", () => {
+    expect(planTouchedByCharge(withCharge("c1"), "c2")).toBe(false);
+  });
+
+  it("sin pasos de cobro hechos: no se recarga", () => {
+    expect(planTouchedByCharge(plan(["done", "pending"]), "c1")).toBe(false);
+  });
+
+  it("evento sin chargeId: se recarga si tiene algún cobro hecho", () => {
+    expect(planTouchedByCharge(withCharge(), undefined)).toBe(true);
   });
 });

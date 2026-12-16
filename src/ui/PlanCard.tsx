@@ -5,21 +5,21 @@
 // qué agente del equipo lo propone. Nada que mueva dinero o le escriba a un
 // paciente pasa sin que la operadora toque «Aprobar».
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { api } from "../api/client";
 import { ApiError, call, errorMessage } from "../api/errors";
 import type { Plan, PlanStep } from "../api/types";
 import { useApi, useNow } from "../hooks/useApi";
 import { agentForMissing, agentForStep } from "../lib/agents";
+import { stepDetail } from "../lib/chat-blocks";
 import {
   approvalBody,
   formatCountdown,
   isActionable,
-  isWarning,
   PLAN_STALE_MESSAGE,
-  plainText,
   planEndedTitle,
   planOrigin,
+  planTouchedByCharge,
   remainingMs,
   selectableSteps,
   stepParts,
@@ -67,9 +67,8 @@ function StepRow({
   last?: boolean;
 }) {
   const tone = stepTone(step, status, running);
-  // «Programado para HH:MM» ya lo dice la etapa: no se repite en el resultado.
-  const result =
-    step.result && !/^Programado para/.test(step.result) ? step.result : null;
+  // Lo que se dijo al ejecutarlo: plegado, porque la etapa ya dice en qué va.
+  const result = stepDetail(step);
   const { title, detail } = stepParts(step.summary);
   return (
     <ProcessRow
@@ -91,12 +90,34 @@ function StepRow({
         ) : undefined
       }
     >
-      {result ? (
-        <Text style={isWarning(step) ? s.warn : s.result}>
-          {plainText(result)}
-        </Text>
-      ) : null}
+      {result ? <StepResult text={result.text} open={result.open} /> : null}
     </ProcessRow>
+  );
+}
+
+/**
+ * El texto de cuando se ejecutó el paso. Un aviso va a la vista; lo demás,
+ * detrás de «Ver detalle» (plegado al abrir).
+ */
+function StepResult({ text, open }: { text: string; open: boolean }) {
+  const [shown, setShown] = useState(false);
+  if (open) return <Text style={s.warn}>{text}</Text>;
+  return (
+    <View>
+      <Pressable
+        onPress={() => setShown((v) => !v)}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: shown }}
+        accessibilityLabel={shown ? "Ocultar detalle" : "Ver detalle"}
+        style={s.detailToggle}
+      >
+        <Text style={s.detailToggleText}>
+          {shown ? "Ocultar detalle" : "Ver detalle"}
+        </Text>
+      </Pressable>
+      {shown ? <Text style={s.result}>{text}</Text> : null}
+    </View>
   );
 }
 
@@ -473,6 +494,14 @@ export function InlinePlan({ planId }: { planId: string }) {
     const id = (e.data as { planId?: string }).planId;
     if (id === planId) void plan.reload({ silent: true });
   });
+  // Un pago no publica `plan.updated`: el estado del cobro de sus pasos
+  // (`chargeState`) cambia con `charge.updated` / `payment.verified`.
+  useAppEvents(["charge.updated", "payment.verified"], (e) => {
+    if (e.type === "reset" || !plan.data) return;
+    const { chargeId } = e.data as { chargeId?: string };
+    if (planTouchedByCharge(plan.data, chargeId))
+      void plan.reload({ silent: true });
+  });
 
   if (plan.loading)
     return <Working agent="en-corto" text="Cargando lo que propone…" />;
@@ -516,6 +545,8 @@ const s = themed(() =>
     },
     countdownLow: { color: colors.danger },
     result: { color: colors.ink3, fontSize: 13, lineHeight: 18, marginTop: 2 },
+    detailToggle: { alignSelf: "flex-start", marginTop: 2 },
+    detailToggleText: { color: colors.ink3, fontSize: 12, fontWeight: "600" },
     warn: { color: colors.danger, fontSize: 13, lineHeight: 18 },
     missing: {
       borderTopColor: colors.line,

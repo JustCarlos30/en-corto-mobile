@@ -9,7 +9,11 @@ import { call } from "../api/errors";
 import type { Plan } from "../api/types";
 import { useApi } from "../hooks/useApi";
 import { relativeAgo } from "../lib/format";
-import { planStatusLabel, sortPending } from "../lib/plans";
+import {
+  planStatusLabel,
+  planTouchedByCharge,
+  sortPending,
+} from "../lib/plans";
 import { useAppEvents } from "../state/events";
 import { colors, themed } from "../theme/tokens";
 import { Card, Empty, ErrorBox, Loading, Title, ui } from "../ui/kit";
@@ -44,6 +48,19 @@ export default function Planes() {
       if (focusId === planId) void focused.reload({ silent: true });
     }
     if (e.type === "reset") void focused.reload({ silent: true });
+  });
+
+  // Un pago no publica `plan.updated`: con el cobro cambia el `chargeState`
+  // de los pasos ya hechos.
+  useAppEvents(["charge.updated", "payment.verified"], (e) => {
+    if (e.type === "reset") return;
+    const { chargeId } = e.data as { chargeId?: string };
+    if (
+      (recent.data?.items ?? []).some((p) => planTouchedByCharge(p, chargeId))
+    )
+      void recent.reload({ silent: true });
+    if (focused.data && planTouchedByCharge(focused.data, chargeId))
+      void focused.reload({ silent: true });
   });
 
   // Al llegar un plan nuevo deja de mostrarse el resultado anterior.

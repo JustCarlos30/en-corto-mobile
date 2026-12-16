@@ -1071,6 +1071,20 @@ export interface components {
             /** @enum {string} */
             state: "pending" | "done" | "failed" | "skipped";
             result?: string;
+            /**
+             * @description D37. Solo en pasos `charge`/`chargeNew` con `state: done`: en qué va
+             *     HOY su cobro, leído del cobro en cada respuesta (el plan no cambia).
+             *     `result` es el texto de cuando se ejecutó; para la etiqueta del paso
+             *     usa `label`. `waiting` sigue en curso; `paid`, `confirmed` y
+             *     `attended` ya quedaron; `cancelled`, `expired` y `missed` no.
+             */
+            chargeState?: {
+                chargeId: string;
+                /** @enum {string} */
+                status: "waiting" | "paid" | "confirmed" | "attended" | "missed" | "cancelled" | "expired";
+                /** @description «Pagado, confirmado por el banco», «Confirmó su asistencia», «Mandado, esperando al banco»… */
+                label: string;
+            };
         };
         Plan: {
             id: string;
@@ -1099,6 +1113,15 @@ export interface components {
             /** @enum {string} */
             channel: "whatsapp" | "app";
             text: string;
+            /**
+             * @description Quién del equipo firma el mensaje (D38). Solo en mensajes del
+             *     asistente que mandó el worker por su cuenta: `agenda` (la cita
+             *     confirmada quedó en el calendario) y `recordatorio` (aviso de
+             *     cita sin confirmar). Sin él, el cliente firma como hasta ahora:
+             *     «¡Ya cayó!» es de El Banco y lo demás de En Corto.
+             * @enum {string}
+             */
+            agent?: "encorto" | "agenda" | "quien" | "memoria" | "banco" | "recordatorio";
             planId?: string;
             /**
              * @description Solo mensajes de la operadora desde la app.
